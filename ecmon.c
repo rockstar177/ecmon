@@ -1,0 +1,126 @@
+#include <stdio.h>
+#include <time.h>
+#include <unistd.h>
+#include <stdint.h>
+#include <string.h>
+#include <stdbool.h>
+void print_bin(uint8_t binary);
+typedef struct {
+    uint8_t     addr;    /* младший байт поля */
+    uint8_t     len;     /* 1 или 2 байта */
+    const char *name;    /* «CPU temp» */
+    const char *unit;    /* «°C», «мВ» или "" */
+    bool is_signed;
+    bool is_flags;
+} ec_field_t;
+
+static const ec_field_t fields[] = {
+    { 0x06, 1, "Fan",                "",  0, 0},
+    { 0xB0, 1, "CPU temp",           "°C",0, 0},
+    { 0xB3, 1, "Skin temp",          "°C",0, 0},
+    { 0xC2, 2, "Batt remain",      "mA·h",0, 0},
+    { 0xC6, 2, "Batt voltage",       "mV",0, 0},
+    { 0xCC, 2, "Batt full",        "mA·h",0, 0},
+    { 0xD0, 2, "Batt current",       "mA",1, 0},
+    { 0xbb, 1, "Radio",               "", 0, 1},
+    { 0xae, 1, "Perf limit",          "", 0, 1},
+    { 0xaf, 1, "Thermal flags",       "", 0 ,1},
+    { 0x0c, 1, "Camera",              "", 0 ,1},
+    { 0x01, 1, "VPC Data",            "", 0 ,0},
+    { 0xa3, 1, "Power 7 bit",         "", 0 ,1},
+    { 0xa5, 1, "Power event",         "", 0 ,1},
+    { 0xb8, 1, "Lid closed (bit 1)",  "", 0 ,1},
+    { 0xc1, 1, "Batt state (02 charge / 01 discharge/ 00 - not data)", "", 0 ,0},
+    { 0xce, 1, "Batt %",              "%", 0 ,0},
+    { 0xd2, 2, "Batt avg current",   "mA", 1 ,0},
+    { 0xde, 1, "Batt status",         "", 0 ,1},
+    { 0xf0, 1, "Charge flag?",        "", 0 ,1},
+    { 0xd5, 1, "Voltage battery 0.1V","", 0 ,0},
+    { 0xbf, 1, "Adapter plug-in",     "", 0 ,1},
+    { 0xd4, 1, "Power/unknown",       "", 0 ,1},
+    { 0xd7, 1, "Battery temp",      "°C", 0 ,0},
+    };
+#define N_FIELDS (sizeof fields / sizeof fields[0])
+const ec_field_t *field_find(unsigned char addr)
+{
+    for (size_t i = 0; i < N_FIELDS; i++)
+    {
+        if(addr >= fields[i].addr && addr < (fields[i].addr + fields[i].len))
+            return &fields[i];
+    }
+    return NULL;
+}
+unsigned int field_value(const uint8_t *buf, const ec_field_t *f)
+{
+    if(f->len == 1)
+        return buf[f->addr];
+    if(f->len == 2)
+        return buf[f->addr] | (buf[f->addr+1] << 8);
+    return buf[f->addr];
+}
+int main()
+{
+    uint8_t prev[256], cur[256];
+    static const uint8_t ignore[256] = { [0xDA] = 1, [0xDB] = 1, [0xDC] = 1, [0xF1] = 1,[0xD6] = 1,[0xDF] = 1 };
+    FILE * f = fopen("/sys/kernel/debug/ec/ec0/io","r");
+    if(!f)
+    {
+        printf("Try first <sudo modprobe ec_sys>, and after execute this program.\n");
+        return 1;
+    }
+    setvbuf(f, NULL, _IONBF, 0);
+    fread(prev,1, 256, f);
+    struct timespec t0, now;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    while (1)
+    {
+        usleep(200000);
+        rewind(f);
+        if (fread(cur, 1, 256, f) != 256) continue;
+        for(unsigned int i = 0; i < 256; i++)
+        {
+            if(cur[i] != prev[i])
+            {
+                clock_gettime(CLOCK_MONOTONIC, &now);
+                if(ignore[i])
+                    continue;
+                double t = (now.tv_sec - t0.tv_sec) + (now.tv_nsec - t0.tv_nsec) / 1e9;
+                const ec_field_t * fl = field_find(i);
+                if(fl)
+                {
+                    if(fl->is_flags)
+                    {
+                        printf("%6.1f s  %s: ", t, fl->name);
+                        print_bin(prev[fl->addr]);
+                        printf(" -> ");
+                        print_bin(cur[fl->addr]);
+                        printf("\n");
+                    }
+                    else
+                    {
+                        int pv = fl->is_signed ? (int16_t)field_value(prev, fl) : (int)field_value(prev, fl);
+                        int cv = fl->is_signed ? (int16_t)field_value(cur, fl)  : (int)field_value(cur, fl);
+                        printf("%6.1f s  %s: %d -> %d %s\n", t, fl->name, pv, cv, fl->unit);
+                    }
+                    fflush(stdout);
+                    i = fl->addr + fl->len - 1;   /* перескочить остаток поля */
+                    continue;
+                }
+                printf("%6.1f s  0x%02X: %02X -> %02X  bits ", t, i, prev[i], cur[i]);
+                print_bin(prev[i]); printf(" -> ");
+                print_bin(cur[i]);  printf("  xor ");
+                print_bin(cur[i] ^ prev[i]);
+                printf("\n");
+                fflush(stdout);
+            }
+        }
+        memcpy(prev,cur, 256);
+    }
+    fclose(f);
+    return 0;
+}
+void print_bin(uint8_t binary)
+{
+    for(int i = 7; i >= 0; i--)
+        putchar('0' + ((binary >> i) & 1));
+}
