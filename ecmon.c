@@ -6,10 +6,10 @@
 #include <stdbool.h>
 void print_bin(uint8_t binary);
 typedef struct {
-    uint8_t     addr;    /* младший байт поля */
-    uint8_t     len;     /* 1 или 2 байта */
+    uint8_t     addr;    /* least significant byte of the field */
+    uint8_t     len;     /* 1 or 2 byte(s) */
     const char *name;    /* «CPU temp» */
-    const char *unit;    /* «°C», «мВ» или "" */
+    const char *unit;    /* «°C», «mV» or "" */
     bool is_signed;
     bool is_flags;
 } ec_field_t;
@@ -34,11 +34,16 @@ static const ec_field_t fields[] = {
     { 0xce, 1, "Batt %",              "%", 0 ,0},
     { 0xd2, 2, "Batt avg current",   "mA", 1 ,0},
     { 0xde, 1, "Batt status",         "", 0 ,1},
+    { 0xdf, 1, "Batt alarms (bit1 = low capacity)","" ,0,1},
     { 0xf0, 1, "Charge flag?",        "", 0 ,1},
     { 0xd5, 1, "Voltage battery 0.1V","", 0 ,0},
-    { 0xbf, 1, "Adapter plug-in",     "", 0 ,1},
-    { 0xd4, 1, "Power/unknown",       "", 0 ,1},
+    { 0xbf, 1, "Adapter plug-in",     "", 0 ,1},    
+    { 0xc0, 1, "Battery is empty",   "", 0 ,1},
+    { 0xd4, 1, "Load",               "", 0 ,0},
     { 0xd7, 1, "Battery temp",      "°C", 0 ,0},
+
+    // 0xC0 bit 2: EC "battery low" flag; set together with gauge reset, cleared on AC plug-in.
+// 0xD4: 0x0B-0x0C idle, 0x28-0x2E under load; bit 5 sets, low bits grow as voltage sags.
     };
 #define N_FIELDS (sizeof fields / sizeof fields[0])
 const ec_field_t *field_find(unsigned char addr)
@@ -61,7 +66,7 @@ unsigned int field_value(const uint8_t *buf, const ec_field_t *f)
 int main()
 {
     uint8_t prev[256], cur[256];
-    static const uint8_t ignore[256] = { [0xDA] = 1, [0xDB] = 1, [0xDC] = 1, [0xF1] = 1,[0xD6] = 1,[0xDF] = 1 };
+    static const uint8_t ignore[256] = { [0xDA] = 1, [0xDB] = 1, [0xDC] = 1, [0xF1] = 1,[0xD6] = 1};
     FILE * f = fopen("/sys/kernel/debug/ec/ec0/io","r");
     if(!f)
     {
