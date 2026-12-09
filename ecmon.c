@@ -43,6 +43,10 @@ static const ec_field_t fields[] = {
     { 0xd7, 1, "Battery temp",      "°C", 0 ,0},
     { 0xb9, 1, "Brightness level",    "", 0 ,0},
     { 0x0b, 1, "Unknown 0x0b",        "", 0 ,0},
+    { 0xe3, 2, "Cell 1",        "mV", 0 ,0},
+    { 0xe5, 2, "Cell 2",        "mV", 0 ,0},
+    { 0xe7, 2, "Cell 3",        "mV", 0 ,0},
+    { 0xe9, 2, "Cell 4",        "mV", 0 ,0},
 
     // 0xD4: battery discharge power, W (V*I), 0 on AC.
     };

@@ -33,35 +33,40 @@ ecmon only reads `/sys/kernel/debug/ec/ec0/io`; it never writes to the EC.
 
 ## EC RAM map (ACPI EC space, 0x00–0xFF)
 
-Status: **✔** verified on hardware, **~** likely, **?** hypothesis.
+Status: **✔** verified on hardware, **~** likely, **?** hypothesis, **D** taken from the vendor DSDT, not yet verified.
+ACPI names are the field names Lenovo uses in the DSDT (`EmbeddedControl` regions and the memory-mapped EC window at `0xFF000800`).
 
 ### System and input
 
-| Offset | Bit | Meaning | Status |
-|---|---|---|---|
-| 0x01 | — | VPC data port: value of the last VPC read/write (brightness level, `camera_power`, `fan_mode`) | ✔ |
-| 0x0B | — | Unknown; read by the volume key handler, **not** affected by mute | ? |
-| 0x0C | 4 | Webcam power (Fn+Esc) | ✔ |
-| 0x0C | 3 | Unknown; set/cleared by a host-command handler, not by `camera_power`, rfkill or `fan_mode` | ? |
-| 0xA3 | 0–2 | OS type set by BIOS: 3 = Windows 7 or newer (Linux too) | ✔ |
-| 0xA3 | 7 | AC adapter present | ✔ |
-| 0xA5 | 1 | Power event pulse | ✔ |
-| 0xB8 | 1 | Lid closed | ✔ |
-| 0xB9 | — | Brightness level, 0…15 (ACPI-controlled; EC's own limit is 10) | ✔ |
-| 0xBB | 0 | Wi-Fi enabled | ✔ |
-| 0xBB | 1 | Bluetooth enabled (`rfkill` ideapad_bluetooth; JBT1 not populated) | ✔ |
-| 0xBF | 0 | AC adapter present (duplicate) | ✔ |
+| Offset | Bit | ACPI name | Meaning | Status |
+|---|---|---|---|---|
+| 0x00 | — | `VCMD` | VPC command register | D |
+| 0x01 | — | `VDAT` | VPC data port: value of the last VPC read/write (brightness level, `camera_power`, `fan_mode`) | ✔ |
+| 0x02 | — | `VSTA` | VPC status register | D |
+| 0x0B | 0–7 | `HYMS` `HDME` `HGMF` `SWCS` `IPEN` `DCRC` `CREC` `SGCR` | Platform flags (graphics etc.); **not** mute | D |
+| 0x0C | 3 | `CMEX` | Webcam present | D |
+| 0x0C | 4 | `CMON` | Webcam power (Fn+Esc) | ✔ |
+| 0x18–0x19 | — | `FMVL` `FMVH` | EC firmware version | D |
+| 0xA3 | 0–2 | `OSTY` | OS type written by BIOS: 0 XP, 1 Vista/unknown, 2 Linux (`_OSI("Linux")`), 3 Windows 7 — Linux gets 3 by default | ✔ |
+| 0xA3 | 7 | `ADPT` | AC adapter present | ✔ |
+| 0xA5 | 1 | `AOAC` | Power event pulse | ✔ |
+| 0xB8 | 1 | `LIDF` | Lid closed | ✔ |
+| 0xB9 | — | `BRTS` | Brightness level, 0…15 (ACPI-controlled; EC's own limit is 10) | ✔ |
+| 0xBB | 0 | `WLAT` | Wi-Fi enabled | ✔ |
+| 0xBB | 1 | `BTAT` | Bluetooth enabled (`rfkill` ideapad_bluetooth; JBT1 not populated) | ✔ |
+| 0xBB | 2 / 3 | `WLEX` / `BTEX` | Wi-Fi / Bluetooth module present | D |
+| 0xBF | 0 | `BPU0` | Follows the AC adapter | ✔ |
 
 ### Thermal and fan
 
-| Offset | Bit | Meaning | Status |
-|---|---|---|---|
-| 0x06 | — | Fan tachometer, probably RPM/100; automatic curve tops out at 40–42, physical max 47–48 (holds last value or garbage while stopped) | ✔ |
-| 0xAE | — | Performance limit: 00 on AC, 0C–0F on battery, 01 at 90 °C (battery limit takes priority) | ✔ |
-| 0xAF | 0 | Thermal throttling: set at 90 °C, cleared below ~88 °C | ✔ |
-| 0xAB | 3 | 0 while a dust-cleaning fan cycle runs, 1 otherwise | ✔ |
-| 0xB0 | — | CPU temperature, °C | ✔ |
-| 0xB3 | — | Board/skin temperature, °C (probably EMC1403); lags CPU by minutes | ✔ |
+| Offset | Bit | ACPI name | Meaning | Status |
+|---|---|---|---|---|
+| 0x06 | — | `ERPM` | Fan speed, probably RPM/100; automatic curve tops out at 40–42, physical max 47–48 (holds last value or garbage while stopped) | ✔ |
+| 0xAB | 3 | `INIT` | 0 while a dust-cleaning fan cycle runs, 1 otherwise | ✔ |
+| 0xAE | 0–3 | `PCVL` | Performance limit, copied to `_PPC`: 00 on AC, 0C–0F on battery, 01 at 90 °C (battery limit takes priority) | ✔ |
+| 0xAF | 0 | `TTHM` | Thermal throttling: set at 90 °C, cleared below ~88 °C | ✔ |
+| 0xB0 | — | `CTMP` | CPU temperature, °C | ✔ |
+| 0xB3 | — | `SKTB` | Board/skin temperature, °C (probably EMC1403); lags CPU by minutes | ✔ |
 
 Fan hysteresis: stops at ~41 °C, starts at 52–54 °C. Fan curve measured under `stress -c 8` on AC:
 
@@ -79,23 +84,30 @@ holds 92–95 °C with the 90 °C throttle active.
 
 ### Battery (mirror of SBS registers)
 
-| Offset | Size | Meaning | Status |
-|---|---|---|---|
-| 0xC0 | bit 2 | EC battery-low flag | ✔ |
-| 0xC1 | 1 | State: 02 charging / 01 discharging / 00 no data | ✔ |
-| 0xC2 | 2 LE | Remaining capacity, mAh | ✔ |
-| 0xC6 | 2 LE | Voltage, mV | ✔ |
-| 0xCC | 2 LE | Full charge capacity, mAh | ✔ |
-| 0xCE | 1 | Charge, % | ✔ |
-| 0xD0 | 2 LE, signed | Current, mA | ✔ |
-| 0xD2 | 2 LE, signed | Average current, mA | ✔ |
-| 0xD4 | 1 | Battery discharge power, W (≈ V × I, truncated; 0 on AC) | ✔ |
-| 0xD5 | 1 | Voltage, 0.1 V | ✔ |
-| 0xD7 | 1 | Battery temperature, °C | ✔ |
-| 0xDE | bit 6 | Discharging | ✔ |
-| 0xDF | bit 1 | SBS alarm: RemainingCapacity | ✔ |
-| 0xF0 | bit 1 | Set on AC plug-in | ~ |
-| 0xF0 | bit 6 | Set 1–2 s after AC plug-in, cleared on unplug | ~ |
+| Offset | Size | ACPI name | Meaning | Status |
+|---|---|---|---|---|
+| 0xBE | bit 0 | `BOL0` | Battery present (`_STA`) | D |
+| 0xC0 | bit 2 | `BAL0` | EC battery-low flag | ✔ |
+| 0xC0 | bits 4–6 | `BMF0` | Manufacturer: 1 Sanyo, 2 Sony, 3 LG, 4 Panasonic, 5 Samsung, 6 CPT, 7 Simplo | D |
+| 0xC1 | 1 | `BST0` | State: 02 charging / 01 discharging / 00 no data | ✔ |
+| 0xC2 | 2 LE | `BRC0` | Remaining capacity, mAh | ✔ |
+| 0xC4 | 2 LE | `BSN0` | Serial number | D |
+| 0xC6 | 2 LE | `BPV0` | Voltage, mV | ✔ |
+| 0xC8 | 2 LE | `BDV0` | Design voltage, mV | D |
+| 0xCA | 2 LE | `BDC0` | Design capacity, mAh | D |
+| 0xCC | 2 LE | `BFC0` | Full charge capacity, mAh | ✔ |
+| 0xCE | 1 | `GAU0` | Charge, % | ✔ |
+| 0xCF | 1 | `CYC0` | Cycle count | D |
+| 0xD0 | 2 LE, signed | `BPC0` | Current, mA | ✔ |
+| 0xD2 | 2 LE, signed | `BAC0` | Average current, mA | ✔ |
+| 0xD4 | 1 | `BTW0` | Battery discharge power, W (≈ V × I, truncated; 0 on AC) | ✔ |
+| 0xD5 | 1 | `BVL0` | Voltage, 0.1 V | ✔ |
+| 0xD7 | 1 | `BAT0` | Battery temperature, °C | ✔ |
+| 0xDA–0xDC | 1 each | `BCT0` `BCI0` `BCM0` | Charge-related, constantly changing | D |
+| 0xDE | 2 LE | `BSSB` | SBS BatteryStatus: bit 6 discharging, bit 7 initialized, bit 9 (0xDF bit 1) RemainingCapacity alarm | ✔ |
+| 0xE3–0xEA | 2 LE each | `BCV1`…`BCV4` | Cell voltages, mV | D |
+| 0xF0 | bit 1 | — | Set on AC plug-in (not in DSDT) | ~ |
+| 0xF0 | bit 6 | — | Set 1–2 s after AC plug-in, cleared on unplug (not in DSDT) | ~ |
 
 With a worn pack under ~5 A load, a weak cell group hits its limit and the gauge collapses
 in one step (observed: 94 % → 7 %, 2855 → 203 mAh at 3.13 V/cell), setting 0xC0 bit 2 and
@@ -124,7 +136,7 @@ The firmware's key event type is 2 = press, 1 = release, 0 = Fn released; action
 | 0xBA | Fn+Esc | Webcam: GPIO + 0x0C bit 4, VPC bit 7 (`KEY_CAMERA`) | ✔ |
 | 0xBB | Fn+F1 | Scancode Sleep (E0 3F) | ✔ |
 | 0xBC | Fn+F2 | Panel backlight on/off, VPC bit 2 (no input event) | ✔ |
-| 0xBD | Fn+F3 | OS type 3: emulates Win+P, **Win is held until Fn is released**; otherwise VPC bit 6 (`KEY_SWITCHVIDEOMODE`) | ✔ |
+| 0xBD | Fn+F3 | OS type 3: emulates Win+P, **Win is held until Fn is released**; otherwise VPC bit 6 (`KEY_SWITCHVIDEOMODE`) — booting with `acpi_osi=Linux` should give OS type 2 (untested) | ✔ |
 | 0xBE | Fn+F4 | VPC bit 11 → `KEY_F16` | ✔ |
 | 0xBF | Fn+F5 | Toggles wireless; VPC bit 13 → `KEY_RFKILL` | ✔ |
 | 0xC0 | Fn+F6 | Touchpad off/on: GPIO + scancodes E0 07 / E0 0F (atkbd `d8`/`d9`, unmapped in Linux), VPC bit 5 | ✔ |
@@ -137,10 +149,26 @@ Because Fn+F3 holds Win while Fn is down, any key pressed in that window reaches
 desktop with Super (e.g. Super+Volume), and Cinnamon's Super+P display menu grabs the
 keyboard until Esc.
 
+## EC query events (`_Qxx`)
+
+From the vendor DSDT — what each SCI event from the EC does.
+
+| Event | Action |
+|---|---|
+| `_Q11` / `_Q12` | Brightness down / up (notify the display, then `VPC2004`) |
+| `_Q1C` | Display switch |
+| `_Q1D` | `PCVL` changed → update `_PPC` |
+| `_Q25`, `_Q55` | Battery information changed |
+| `_Q37` / `_Q38` | AC adapter connected / disconnected |
+| `_Q44` | VPC event for `ideapad-laptop` |
+| `_Q60`, `_Q65` | Wi-Fi / Bluetooth power (GPIO 34/55, `B_ON`/`B_OF`) |
+| `_Q67` / `_Q68` | Limit CPU to ~70 % of max P-state / restore |
+
 ## Method
 
 * Registers: polling `ec_sys` while performing an action (plugging AC, closing the lid,
   pressing an Fn key, running a stress test) and watching what changes.
+* ACPI: field names and `_Qxx` events from the vendor DSDT (`acpidump`, `iasl -d`). The DSDT itself is not included.
 * EC firmware: disassembled in Ghidra (8051) for interoperability purposes. The ACPI EC RAM
   is mapped to XDATA `0xF400 + offset`. **No firmware image or decompiled code is included
   in this repository** — only the facts needed to talk to the EC.
