@@ -39,13 +39,12 @@ static const ec_field_t fields[] = {
     { 0xd5, 1, "Voltage battery 0.1V","", 0 ,0},
     { 0xbf, 1, "Adapter plug-in",     "", 0 ,1},    
     { 0xc0, 1, "Battery is empty",   "", 0 ,1},
-    { 0xd4, 1, "Load",               "", 0 ,0},
+    { 0xd4, 1, "Batt power",         "W", 0 ,0},
     { 0xd7, 1, "Battery temp",      "°C", 0 ,0},
     { 0xb9, 1, "Brightness level",    "", 0 ,0},
-    { 0x0b, 1, "Mute?",               "", 0 ,0},
+    { 0x0b, 1, "Unknown 0x0b",        "", 0 ,0},
 
-    // 0xC0 bit 2: EC "battery low" flag; set together with gauge reset, cleared on AC plug-in.
-    // 0xD4: 0x0B-0x0C idle, 0x28-0x2E under load; bit 5 sets, low bits grow as voltage sags.
+    // 0xD4: battery discharge power, W (V*I), 0 on AC.
     };
 #define N_FIELDS (sizeof fields / sizeof fields[0])
 const ec_field_t *field_find(unsigned char addr)
@@ -76,7 +75,11 @@ int main()
         return 1;
     }
     setvbuf(f, NULL, _IONBF, 0);
-    fread(prev,1, 256, f);
+    if(fread(prev,1, 256, f) != 256)
+    {
+        printf("Error reading of file");
+        return 1;
+    }
     struct timespec t0, now;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     while (1)
@@ -99,7 +102,8 @@ int main()
                         printf("PS is connected\n");
                     if (fl->addr == 0xa3 && (cur[fl->addr] & 7) != 3)
                         printf("OS type: %d (not Win7+)\n", cur[fl->addr] & 7);
-
+                    if(fl->addr==0x0C && ((cur[fl->addr] >> 3) & 1) == 1)
+                        printf("0x0c\n");
                     if(fl->is_flags)
                     {
                         printf("%6.1f s  %s: ", t, fl->name);
@@ -112,13 +116,13 @@ int main()
                     {
                         int pv = fl->is_signed ? (int16_t)field_value(prev, fl) : (int)field_value(prev, fl);
                         int cv = fl->is_signed ? (int16_t)field_value(cur, fl)  : (int)field_value(cur, fl);
-                        printf("%6.1f s  %s: %d -> %d %s\n", t, fl->name, pv, cv, fl->unit);
+                        printf("%6.1f s, %s: %d -> %d %s.\n", t, fl->name, pv, cv, fl->unit);
                     }
                     fflush(stdout);
                     i = fl->addr + fl->len - 1;   /* перескочить остаток поля */
                     continue;
                 }
-                printf("%6.1f s  0x%02X: %02X -> %02X  bits ", t, i, prev[i], cur[i]);
+                printf("%6.1f s, 0x%02X: %02X -> %02X  bits. ", t, i, prev[i], cur[i]);
                 print_bin(prev[i]); printf(" -> ");
                 print_bin(cur[i]);  printf("  xor ");
                 print_bin(cur[i] ^ prev[i]);

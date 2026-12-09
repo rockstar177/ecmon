@@ -55,13 +55,20 @@ Status: **✔** verified on hardware, **~** likely, **?** hypothesis.
 
 | Offset | Bit | Meaning | Status |
 |---|---|---|---|
-| 0x06 | — | Fan tachometer (holds last value while stopped) | ✔ |
-| 0xAE | — | Performance limit: 00 on AC, 0C–0F on battery, 01 at 90 °C | ✔ |
-| 0xAF | 0 | Thermal throttling | ✔ |
+| 0x06 | — | Fan tachometer, probably RPM/100; max 40–42 (holds last value or garbage while stopped) | ✔ |
+| 0xAE | — | Performance limit: 00 on AC, 0C–0F on battery, 01 at 90 °C (battery limit takes priority) | ✔ |
+| 0xAF | 0 | Thermal throttling: set at 90 °C, cleared below ~88 °C | ✔ |
 | 0xB0 | — | CPU temperature, °C | ✔ |
-| 0xB3 | — | Board/skin temperature, °C (probably EMC1403) | ~ |
+| 0xB3 | — | Board/skin temperature, °C (probably EMC1403); lags CPU by minutes | ✔ |
 
-Fan hysteresis: stops at 40 °C, starts at 52–54 °C.
+Fan hysteresis: stops at ~41 °C, starts at 52–54 °C. Fan curve measured under `stress -c 8` on AC:
+
+| CPU, °C | 65 | 70 | 75 | 80 | 85 | 90+ |
+|---|---|---|---|---|---|---|
+| 0x06 | 21–24 | 29–30 | 33 | 35 | 37 | 40–42 (max) |
+
+With the i7-2670QM (45 W) the stock cooler saturates: the fan sits at maximum and the CPU
+holds 92–95 °C with the 90 °C throttle active.
 
 ### Battery (mirror of SBS registers)
 
@@ -75,13 +82,17 @@ Fan hysteresis: stops at 40 °C, starts at 52–54 °C.
 | 0xCE | 1 | Charge, % | ✔ |
 | 0xD0 | 2 LE, signed | Current, mA | ✔ |
 | 0xD2 | 2 LE, signed | Average current, mA | ✔ |
-| 0xD4 | 1 | Follows load / performance limit | ? |
+| 0xD4 | 1 | Battery discharge power, W (≈ V × I, truncated; 0 on AC) | ✔ |
 | 0xD5 | 1 | Voltage, 0.1 V | ✔ |
 | 0xD7 | 1 | Battery temperature, °C | ✔ |
 | 0xDE | bit 6 | Discharging | ✔ |
 | 0xDF | bit 1 | SBS alarm: RemainingCapacity | ✔ |
 | 0xF0 | bit 1 | Set on AC plug-in | ~ |
 | 0xF0 | bit 6 | Set 1–2 s after AC plug-in, cleared on unplug | ~ |
+
+With a worn pack under ~5 A load, a weak cell group hits its limit and the gauge collapses
+in one step (observed: 94 % → 7 %, 2855 → 203 mAh at 3.13 V/cell), setting 0xC0 bit 2 and
+0xDF bit 1 at the same moment.
 
 On AC plug-in the EC re-reads the pack: for 0.2–0.5 s 0xD5 reads 255, 0xD7 reads 0 and
 0xDE/0xDF read 0xFF (SMBus no-response). Ignore these transients.
