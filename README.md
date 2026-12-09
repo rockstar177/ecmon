@@ -14,7 +14,7 @@ Fn-key handling, recovered from hardware behaviour and from analysis of the EC f
 | Board | Compal LA-7981P (QIWG5) rev 1.0 |
 | Chipset | Intel HM76 |
 | CPU | Socket G2: stock Pentium B960; tested with i7-2670QM (Sandy Bridge, 45 W) |
-| BIOS | Insyde 5ECN31WW (v2.01)|
+| BIOS | Insyde 5ECN31WW (v2.01) |
 | EC | ENE KB9012QF (8051 core, 128 KiB internal flash) |
 | Battery | Smart Battery on a dedicated EC SMBus (address 0x0B) |
 | Card reader | Realtek RTS5129 (USB 0bda:0129, vendor class, `rtsx_usb`) — not bootable from BIOS |
@@ -39,25 +39,27 @@ Status: **✔** verified on hardware, **~** likely, **?** hypothesis.
 
 | Offset | Bit | Meaning | Status |
 |---|---|---|---|
-| 0x01 | — | VPC data (last event code for `ideapad-laptop`; mirrors brightness level after Fn+↑/↓) | ✔ |
+| 0x01 | — | VPC data port: value of the last VPC read/write (brightness level, `camera_power`, `fan_mode`) | ✔ |
 | 0x0B | — | Unknown; read by the volume key handler, **not** affected by mute | ? |
 | 0x0C | 4 | Webcam power (Fn+Esc) | ✔ |
-| 0x0C | 3 | Unknown, toggled by firmware | ? |
+| 0x0C | 3 | Unknown; set/cleared by a host-command handler, not by `camera_power`, rfkill or `fan_mode` | ? |
 | 0xA3 | 0–2 | OS type set by BIOS: 3 = Windows 7 or newer (Linux too) | ✔ |
 | 0xA3 | 7 | AC adapter present | ✔ |
 | 0xA5 | 1 | Power event pulse | ✔ |
 | 0xB8 | 1 | Lid closed | ✔ |
 | 0xB9 | — | Brightness level, 0…15 (ACPI-controlled; EC's own limit is 10) | ✔ |
 | 0xBB | 0 | Wi-Fi enabled | ✔ |
+| 0xBB | 1 | Bluetooth enabled (`rfkill` ideapad_bluetooth; JBT1 not populated) | ✔ |
 | 0xBF | 0 | AC adapter present (duplicate) | ✔ |
 
 ### Thermal and fan
 
 | Offset | Bit | Meaning | Status |
 |---|---|---|---|
-| 0x06 | — | Fan tachometer, probably RPM/100; max 40–42 (holds last value or garbage while stopped) | ✔ |
+| 0x06 | — | Fan tachometer, probably RPM/100; automatic curve tops out at 40–42, physical max 47–48 (holds last value or garbage while stopped) | ✔ |
 | 0xAE | — | Performance limit: 00 on AC, 0C–0F on battery, 01 at 90 °C (battery limit takes priority) | ✔ |
 | 0xAF | 0 | Thermal throttling: set at 90 °C, cleared below ~88 °C | ✔ |
+| 0xAB | 3 | 0 while a dust-cleaning fan cycle runs, 1 otherwise | ✔ |
 | 0xB0 | — | CPU temperature, °C | ✔ |
 | 0xB3 | — | Board/skin temperature, °C (probably EMC1403); lags CPU by minutes | ✔ |
 
@@ -66,6 +68,11 @@ Fan hysteresis: stops at ~41 °C, starts at 52–54 °C. Fan curve measured unde
 | CPU, °C | 65 | 70 | 75 | 80 | 85 | 90+ |
 |---|---|---|---|---|---|---|
 | 0x06 | 21–24 | 29–30 | 33 | 35 | 37 | 40–42 (max) |
+
+`fan_mode` (`/sys/bus/platform/devices/VPC2004:00/fan_mode`): reading always returns 5; writing
+1, 2 or 4 starts the same ~2-minute dust-cleaning cycle (fan pulses 47 → 18 → 6 → 47 every
+~11 s regardless of temperature), after which the EC returns to the automatic curve. No mode
+raises the automatic maximum.
 
 With the i7-2670QM (45 W) the stock cooler saturates: the fan sits at maximum and the CPU
 holds 92–95 °C with the 90 °C throttle active.
@@ -121,7 +128,8 @@ The firmware's key event type is 2 = press, 1 = release, 0 = Fn released; action
 | 0xBE | Fn+F4 | VPC bit 11 → `KEY_F16` | ✔ |
 | 0xBF | Fn+F5 | Toggles wireless; VPC bit 13 → `KEY_RFKILL` | ✔ |
 | 0xC0 | Fn+F6 | Touchpad off/on: GPIO + scancodes E0 07 / E0 0F (atkbd `d8`/`d9`, unmapped in Linux), VPC bit 5 | ✔ |
-| 0xC1 | ? | Sets a flag on release | ? |
+| 0xC1 | Fn+F7 | Sets an internal flag on release; no icon on the key, no input or ACPI event — unused on G580 | ✔ |
+| 0x77 | Fn+F8 | Mapped to code 0x77; no icon, no event observed | ~ |
 | — | Fn+F9…F12 | Play/Pause, Stop, Previous, Next (Fn layer of the keyboard matrix, not hotkey handlers) | ✔ |
 | — | Novo button | VPC → `KEY_PROG1` (scan 0x10) | ✔ |
 
