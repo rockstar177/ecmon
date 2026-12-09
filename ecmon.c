@@ -103,7 +103,7 @@ int main()
                 if(fl)
                 {
                     if(fl->addr==0xa3 && ((cur[fl->addr] >> 7) & 1) == 1)
-                        printf("PS is connected\n");
+                        printf("%6.1f: \t ***PS is connected***\n",t);
                     if (fl->addr == 0xa3 && (cur[fl->addr] & 7) != 3)
                         printf("OS type: %d (not Win7+)\n", cur[fl->addr] & 7);
                     if(fl->addr==0x0C && ((cur[fl->addr] >> 3) & 1) == 1)

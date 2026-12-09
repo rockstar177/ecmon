@@ -105,7 +105,7 @@ holds 92–95 °C with the 90 °C throttle active.
 | 0xD7 | 1 | `BAT0` | Battery temperature, °C | ✔ |
 | 0xDA–0xDC | 1 each | `BCT0` `BCI0` `BCM0` | Charge-related, constantly changing | D |
 | 0xDE | 2 LE | `BSSB` | SBS BatteryStatus: bit 6 discharging, bit 7 initialized, bit 9 (0xDF bit 1) RemainingCapacity alarm | ✔ |
-| 0xE3–0xEA | 2 LE each | `BCV1`…`BCV4` | Cell voltages, mV | D |
+| 0xE3–0xEA | 2 LE each | `BCV1`…`BCV4` | Cell voltages, mV — always 0 with the stock Sanyo PABAS0241231 pack (EC does not get them from this pack) | ✔ |
 | 0xF0 | bit 1 | — | Set on AC plug-in (not in DSDT) | ~ |
 | 0xF0 | bit 6 | — | Set 1–2 s after AC plug-in, cleared on unplug (not in DSDT) | ~ |
 
