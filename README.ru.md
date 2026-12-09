@@ -13,8 +13,8 @@
 | Модель | Lenovo G580, тип 20150 |
 | Плата | Compal LA-7981P (QIWG5) rev 1.0 |
 | Чипсет | Intel HM76 |
-| CPU | Ivy Bridge / Sandy Bridge (проверено на i7-2670QM) |
-| BIOS | Insyde 5ECN31WW |
+| CPU | Socket G2: Pentium B960; проверено на i7-2670QM (Sandy Bridge, 45 Вт) |
+| BIOS | Insyde 5ECN31WW (v2.01)|
 | EC | ENE KB9012QF (8051, 128 КБ встроенной флеш-памяти) |
 | Батарея | Smart Battery на отдельной SMBus EC (адрес 0x0B) |
 | Картридер | Realtek RTS5129 (USB 0bda:0129, vendor class, `rtsx_usb`), BIOS с него не грузится |

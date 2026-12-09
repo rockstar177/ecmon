@@ -13,8 +13,8 @@ Fn-key handling, recovered from hardware behaviour and from analysis of the EC f
 | Model | Lenovo G580, type 20150 |
 | Board | Compal LA-7981P (QIWG5) rev 1.0 |
 | Chipset | Intel HM76 |
-| CPU | Sandy/Ivy Bridge (tested with i7-2670QM) |
-| BIOS | Insyde 5ECN31WW |
+| CPU | Socket G2: stock Pentium B960; tested with i7-2670QM (Sandy Bridge, 45 W) |
+| BIOS | Insyde 5ECN31WW (v2.01)|
 | EC | ENE KB9012QF (8051 core, 128 KiB internal flash) |
 | Battery | Smart Battery on a dedicated EC SMBus (address 0x0B) |
 | Card reader | Realtek RTS5129 (USB 0bda:0129, vendor class, `rtsx_usb`) — not bootable from BIOS |
