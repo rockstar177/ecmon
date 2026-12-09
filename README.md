@@ -1,0 +1,131 @@
+# ecmon — EC monitor for Lenovo G580
+
+A small C tool that polls the embedded controller (EC) through `ec_sys` and highlights
+changing registers in real time. The repository also documents the EC RAM layout and the
+Fn-key handling, recovered from hardware behaviour and from analysis of the EC firmware.
+
+## Hardware
+
+| | |
+|---|---|
+| Model | Lenovo G580, type 20150 |
+| Board | Compal LA-7981P (QIWG5) rev 1.0 |
+| Chipset | Intel HM76 |
+| CPU | Sandy/Ivy Bridge (tested with i7-2670QM) |
+| BIOS | Insyde 5ECN31WW |
+| EC | ENE KB9012QF (8051 core, 128 KiB internal flash) |
+| Battery | Smart Battery on a dedicated EC SMBus (address 0x0B) |
+
+Other KB9012-based IdeaPads may use a similar but **not identical** layout.
+
+## Build and run
+
+```sh
+cmake -B build && cmake --build build
+sudo modprobe ec_sys          # read-only, write_support is not needed
+sudo ./build/ecmon
+```
+
+ecmon only reads `/sys/kernel/debug/ec/ec0/io`; it never writes to the EC.
+
+## EC RAM map (ACPI EC space, 0x00–0xFF)
+
+Status: **✔** verified on hardware, **~** likely, **?** hypothesis.
+
+### System and input
+
+| Offset | Bit | Meaning | Status |
+|---|---|---|---|
+| 0x01 | — | VPC data (last event code for `ideapad-laptop`) | ✔ |
+| 0x0B | — | Mute? (cleared by the volume key handler) | ? |
+| 0x0C | 4 | Webcam power (Fn+Esc) | ✔ |
+| 0x0C | 3 | Unknown, toggled by firmware | ? |
+| 0xA3 | 0–2 | OS type set by BIOS (3 = Windows 8 / Linux?) | ~ |
+| 0xA3 | 7 | AC adapter present | ✔ |
+| 0xA5 | 1 | Power event pulse | ✔ |
+| 0xB8 | 1 | Lid closed | ✔ |
+| 0xB9 | — | Brightness level, 0…10 | ~ |
+| 0xBB | 0 | Wi-Fi enabled | ✔ |
+| 0xBF | 0 | AC adapter present (duplicate) | ✔ |
+
+### Thermal and fan
+
+| Offset | Bit | Meaning | Status |
+|---|---|---|---|
+| 0x06 | — | Fan tachometer (holds last value while stopped) | ✔ |
+| 0xAE | — | Performance limit: 00 on AC, 0C–0F on battery, 01 at 90 °C | ✔ |
+| 0xAF | 0 | Thermal throttling | ✔ |
+| 0xB0 | — | CPU temperature, °C | ✔ |
+| 0xB3 | — | Board/skin temperature, °C (probably EMC1403) | ~ |
+
+Fan hysteresis: stops at 40 °C, starts at 52–54 °C.
+
+### Battery (mirror of SBS registers)
+
+| Offset | Size | Meaning | Status |
+|---|---|---|---|
+| 0xC0 | bit 2 | EC battery-low flag | ✔ |
+| 0xC1 | 1 | State: 02 charging / 01 discharging / 00 no data | ✔ |
+| 0xC2 | 2 LE | Remaining capacity, mAh | ✔ |
+| 0xC6 | 2 LE | Voltage, mV | ✔ |
+| 0xCC | 2 LE | Full charge capacity, mAh | ✔ |
+| 0xCE | 1 | Charge, % | ✔ |
+| 0xD0 | 2 LE, signed | Current, mA | ✔ |
+| 0xD2 | 2 LE, signed | Average current, mA | ✔ |
+| 0xD4 | 1 | Follows load / performance limit | ? |
+| 0xD5 | 1 | Voltage, 0.1 V | ✔ |
+| 0xD7 | 1 | Battery temperature, °C | ✔ |
+| 0xDE | bit 6 | Discharging | ✔ |
+| 0xDF | bit 1 | SBS alarm: RemainingCapacity | ✔ |
+| 0xF0 | bit 6 | Charging flag | ~ |
+
+Constantly changing housekeeping registers (filtered in ecmon):
+0xD6, 0xDA/0xDB (counter pair), 0xDC, 0xF1.
+
+## Fn keys
+
+The EC handles Fn combinations itself and reports them to the host in one of two ways:
+
+* a **PS/2 scancode** (set 2), as if an ordinary key had been pressed;
+* a **VPC event**: a 16-bit mask read by the `ideapad-laptop` driver. Bit numbers match
+  the driver's event table.
+
+The firmware distinguishes press (2) and release (1); actions fire on press.
+
+| Code | Key | Action | Status |
+|---|---|---|---|
+| 0xB6 / 0xB7 | Fn+↑ / Fn+↓ | Brightness ±1 (0xB9), VPC bit 4 | ~ |
+| 0xB8 / 0xB9 | Fn+← / Fn+→ | Scancode Volume Down / Up (E0 21 / E0 32) | ~ |
+| 0xBA | Fn+Esc | Webcam: GPIO + 0x0C bit 4, VPC bit 7 (`KEY_CAMERA`) | ✔ |
+| 0xBB | Fn+F1 | Scancode Sleep (E0 3F) | ~ |
+| 0xBC | Fn+F2 | Panel backlight on/off, VPC bit 2 | ~ |
+| 0xBD | Fn+F3 | OS type 3: emulates Win+P; otherwise VPC bit 6 (`KEY_SWITCHVIDEOMODE`) | ~ |
+| 0xBE | Fn+F4 | VPC bit 11 | ? |
+| 0xBF | Fn+F5 | VPC bit 13 (`KEY_WLAN`) | ~ |
+| 0xC0 | Fn+F6 | Touchpad: GPIO + Lenovo codes (E0 07 / E0 0F), VPC bit 5 | ~ |
+| 0xC1 | ? | Sets a flag on release | ? |
+
+## Method
+
+* Registers: polling `ec_sys` while performing an action (plugging AC, closing the lid,
+  pressing an Fn key, running a stress test) and watching what changes.
+* EC firmware: disassembled in Ghidra (8051) for interoperability purposes. The ACPI EC RAM
+  is mapped to XDATA `0xF400 + offset`. **No firmware image or decompiled code is included
+  in this repository** — only the facts needed to talk to the EC.
+
+SHA-256 of the EC image the analysis is based on, so you can compare with your own dump:
+
+```
+54a67e1f53472dd50f476249ddf29478d337b01da3bb0ecda2530ce090ed7614  (131072 bytes)
+```
+
+## Contributing
+
+Reports from other BIOS/EC revisions and related models (N580, P580, Z580) are especially
+welcome. If something doesn't match, open an issue with an ecmon log.
+
+## License
+
+ecmon is licensed under GPL-3.0-or-later. Lenovo and ENE firmware is not distributed here.
+Lenovo, IdeaPad, ENE and Compal are trademarks of their respective owners; they are used
+only to identify the hardware.
