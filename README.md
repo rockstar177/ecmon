@@ -1,5 +1,7 @@
 # ecmon — EC monitor for Lenovo G580
 
+English | [Русский](README.ru.md)
+
 A small C tool that polls the embedded controller (EC) through `ec_sys` and highlights
 changing registers in real time. The repository also documents the EC RAM layout and the
 Fn-key handling, recovered from hardware behaviour and from analysis of the EC firmware.
@@ -15,6 +17,7 @@ Fn-key handling, recovered from hardware behaviour and from analysis of the EC f
 | BIOS | Insyde 5ECN31WW |
 | EC | ENE KB9012QF (8051 core, 128 KiB internal flash) |
 | Battery | Smart Battery on a dedicated EC SMBus (address 0x0B) |
+| Card reader | Realtek RTS5129 (USB 0bda:0129, vendor class, `rtsx_usb`) — not bootable from BIOS |
 
 Other KB9012-based IdeaPads may use a similar but **not identical** layout.
 
@@ -36,15 +39,15 @@ Status: **✔** verified on hardware, **~** likely, **?** hypothesis.
 
 | Offset | Bit | Meaning | Status |
 |---|---|---|---|
-| 0x01 | — | VPC data (last event code for `ideapad-laptop`) | ✔ |
-| 0x0B | — | Mute? (cleared by the volume key handler) | ? |
+| 0x01 | — | VPC data (last event code for `ideapad-laptop`; mirrors brightness level after Fn+↑/↓) | ✔ |
+| 0x0B | — | Unknown; read by the volume key handler, **not** affected by mute | ? |
 | 0x0C | 4 | Webcam power (Fn+Esc) | ✔ |
 | 0x0C | 3 | Unknown, toggled by firmware | ? |
-| 0xA3 | 0–2 | OS type set by BIOS (3 = Windows 8 / Linux?) | ~ |
+| 0xA3 | 0–2 | OS type set by BIOS: 3 = Windows 7 or newer (Linux too) | ✔ |
 | 0xA3 | 7 | AC adapter present | ✔ |
 | 0xA5 | 1 | Power event pulse | ✔ |
 | 0xB8 | 1 | Lid closed | ✔ |
-| 0xB9 | — | Brightness level, 0…10 | ~ |
+| 0xB9 | — | Brightness level, 0…15 (ACPI-controlled; EC's own limit is 10) | ✔ |
 | 0xBB | 0 | Wi-Fi enabled | ✔ |
 | 0xBF | 0 | AC adapter present (duplicate) | ✔ |
 
@@ -77,7 +80,11 @@ Fan hysteresis: stops at 40 °C, starts at 52–54 °C.
 | 0xD7 | 1 | Battery temperature, °C | ✔ |
 | 0xDE | bit 6 | Discharging | ✔ |
 | 0xDF | bit 1 | SBS alarm: RemainingCapacity | ✔ |
-| 0xF0 | bit 6 | Charging flag | ~ |
+| 0xF0 | bit 1 | Set on AC plug-in | ~ |
+| 0xF0 | bit 6 | Set 1–2 s after AC plug-in, cleared on unplug | ~ |
+
+On AC plug-in the EC re-reads the pack: for 0.2–0.5 s 0xD5 reads 255, 0xD7 reads 0 and
+0xDE/0xDF read 0xFF (SMBus no-response). Ignore these transients.
 
 Constantly changing housekeeping registers (filtered in ecmon):
 0xD6, 0xDA/0xDB (counter pair), 0xDC, 0xF1.
@@ -90,20 +97,26 @@ The EC handles Fn combinations itself and reports them to the host in one of two
 * a **VPC event**: a 16-bit mask read by the `ideapad-laptop` driver. Bit numbers match
   the driver's event table.
 
-The firmware distinguishes press (2) and release (1); actions fire on press.
+The firmware's key event type is 2 = press, 1 = release, 0 = Fn released; actions fire on press.
 
 | Code | Key | Action | Status |
 |---|---|---|---|
-| 0xB6 / 0xB7 | Fn+↑ / Fn+↓ | Brightness ±1 (0xB9), VPC bit 4 | ~ |
-| 0xB8 / 0xB9 | Fn+← / Fn+→ | Scancode Volume Down / Up (E0 21 / E0 32) | ~ |
+| 0xB6 / 0xB7 | Fn+↑ / Fn+↓ | Brightness ±1 (0xB9); `KEY_BRIGHTNESSUP/DOWN` via ACPI Video Bus | ✔ |
+| 0xB8 / 0xB9 | Fn+← / Fn+→ | Scancode Volume Down / Up (E0 21 / E0 32), make+break sent together, EC auto-repeat | ✔ |
 | 0xBA | Fn+Esc | Webcam: GPIO + 0x0C bit 4, VPC bit 7 (`KEY_CAMERA`) | ✔ |
-| 0xBB | Fn+F1 | Scancode Sleep (E0 3F) | ~ |
-| 0xBC | Fn+F2 | Panel backlight on/off, VPC bit 2 | ~ |
-| 0xBD | Fn+F3 | OS type 3: emulates Win+P; otherwise VPC bit 6 (`KEY_SWITCHVIDEOMODE`) | ~ |
-| 0xBE | Fn+F4 | VPC bit 11 | ? |
-| 0xBF | Fn+F5 | VPC bit 13 (`KEY_WLAN`) | ~ |
-| 0xC0 | Fn+F6 | Touchpad: GPIO + Lenovo codes (E0 07 / E0 0F), VPC bit 5 | ~ |
+| 0xBB | Fn+F1 | Scancode Sleep (E0 3F) | ✔ |
+| 0xBC | Fn+F2 | Panel backlight on/off, VPC bit 2 (no input event) | ✔ |
+| 0xBD | Fn+F3 | OS type 3: emulates Win+P, **Win is held until Fn is released**; otherwise VPC bit 6 (`KEY_SWITCHVIDEOMODE`) | ✔ |
+| 0xBE | Fn+F4 | VPC bit 11 → `KEY_F16` | ✔ |
+| 0xBF | Fn+F5 | Toggles wireless; VPC bit 13 → `KEY_RFKILL` | ✔ |
+| 0xC0 | Fn+F6 | Touchpad off/on: GPIO + scancodes E0 07 / E0 0F (atkbd `d8`/`d9`, unmapped in Linux), VPC bit 5 | ✔ |
 | 0xC1 | ? | Sets a flag on release | ? |
+| — | Fn+F9…F12 | Play/Pause, Stop, Previous, Next (Fn layer of the keyboard matrix, not hotkey handlers) | ✔ |
+| — | Novo button | VPC → `KEY_PROG1` (scan 0x10) | ✔ |
+
+Because Fn+F3 holds Win while Fn is down, any key pressed in that window reaches the
+desktop with Super (e.g. Super+Volume), and Cinnamon's Super+P display menu grabs the
+keyboard until Esc.
 
 ## Method
 

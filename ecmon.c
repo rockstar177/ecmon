@@ -41,9 +41,11 @@ static const ec_field_t fields[] = {
     { 0xc0, 1, "Battery is empty",   "", 0 ,1},
     { 0xd4, 1, "Load",               "", 0 ,0},
     { 0xd7, 1, "Battery temp",      "°C", 0 ,0},
+    { 0xb9, 1, "Brightness level",    "", 0 ,0},
+    { 0x0b, 1, "Mute?",               "", 0 ,0},
 
     // 0xC0 bit 2: EC "battery low" flag; set together with gauge reset, cleared on AC plug-in.
-// 0xD4: 0x0B-0x0C idle, 0x28-0x2E under load; bit 5 sets, low bits grow as voltage sags.
+    // 0xD4: 0x0B-0x0C idle, 0x28-0x2E under load; bit 5 sets, low bits grow as voltage sags.
     };
 #define N_FIELDS (sizeof fields / sizeof fields[0])
 const ec_field_t *field_find(unsigned char addr)
@@ -93,6 +95,11 @@ int main()
                 const ec_field_t * fl = field_find(i);
                 if(fl)
                 {
+                    if(fl->addr==0xa3 && ((cur[fl->addr] >> 7) & 1) == 1)
+                        printf("PS is connected\n");
+                    if (fl->addr == 0xa3 && (cur[fl->addr] & 7) != 3)
+                        printf("OS type: %d (not Win7+)\n", cur[fl->addr] & 7);
+
                     if(fl->is_flags)
                     {
                         printf("%6.1f s  %s: ", t, fl->name);
