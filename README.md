@@ -46,7 +46,7 @@ ACPI names are the field names Lenovo uses in the DSDT (`EmbeddedControl` region
 | 0x0B | 0–7 | `HYMS` `HDME` `HGMF` `SWCS` `IPEN` `DCRC` `CREC` `SGCR` | Platform flags (graphics etc.); **not** mute | D |
 | 0x0C | 3 | `CMEX` | Webcam present | D |
 | 0x0C | 4 | `CMON` | Webcam power (Fn+Esc) | ✔ |
-| 0x18–0x19 | — | `FMVL` `FMVH` | EC firmware version | D |
+| 0x12–0x1B | — | `FUSL`…`DAVH` | Battery-related info, filled when a pack is inserted (0x18 `FMVL` = 0x10 with the stock pack — probably pack firmware, not EC) | ~ |
 | 0xA3 | 0–2 | `OSTY` | OS type written by BIOS: 0 XP, 1 Vista/unknown, 2 Linux (`_OSI("Linux")`), 3 Windows 7 — Linux gets 3 by default | ✔ |
 | 0xA3 | 7 | `ADPT` | AC adapter present | ✔ |
 | 0xA5 | 1 | `AOAC` | Power event pulse | ✔ |
@@ -55,7 +55,8 @@ ACPI names are the field names Lenovo uses in the DSDT (`EmbeddedControl` region
 | 0xBB | 0 | `WLAT` | Wi-Fi enabled | ✔ |
 | 0xBB | 1 | `BTAT` | Bluetooth enabled (`rfkill` ideapad_bluetooth; JBT1 not populated) | ✔ |
 | 0xBB | 2 / 3 | `WLEX` / `BTEX` | Wi-Fi / Bluetooth module present | D |
-| 0xBF | 0 | `BPU0` | Follows the AC adapter | ✔ |
+| 0xBF | 0 | `BPU0` | Set on AC with a battery inserted; stays 0 on AC without a battery | ~ |
+| 0xBF | 4 | `BOS0` | Set when a battery is inserted | ✔ |
 
 ### Thermal and fan
 
@@ -86,26 +87,30 @@ holds 92–95 °C with the 90 °C throttle active.
 
 | Offset | Size | ACPI name | Meaning | Status |
 |---|---|---|---|---|
-| 0xBE | bit 0 | `BOL0` | Battery present (`_STA`) | D |
+| 0xBE | bits 0, 4 | `BOL0`, `BCC0` | Battery present: 0x00 without a pack, 0x11 with it | ✔ |
 | 0xC0 | bit 2 | `BAL0` | EC battery-low flag | ✔ |
-| 0xC0 | bits 4–6 | `BMF0` | Manufacturer: 1 Sanyo, 2 Sony, 3 LG, 4 Panasonic, 5 Samsung, 6 CPT, 7 Simplo | D |
+| 0xC0 | bit 0 | `BTY0` | Battery detected (blinks every ~30 s while the EC polls an empty slot) | ✔ |
+| 0xC0 | bits 4–6 | `BMF0` | Manufacturer: 1 Sanyo, 2 Sony, 3 LG, 4 Panasonic, 5 Samsung, 6 CPT, 7 Simplo (stock pack: 1) | ✔ |
 | 0xC1 | 1 | `BST0` | State: 02 charging / 01 discharging / 00 no data | ✔ |
 | 0xC2 | 2 LE | `BRC0` | Remaining capacity, mAh | ✔ |
-| 0xC4 | 2 LE | `BSN0` | Serial number | D |
+| 0xC4 | 2 LE | `BSN0` | Serial number | ✔ |
 | 0xC6 | 2 LE | `BPV0` | Voltage, mV | ✔ |
-| 0xC8 | 2 LE | `BDV0` | Design voltage, mV | D |
-| 0xCA | 2 LE | `BDC0` | Design capacity, mAh | D |
+| 0xC8 | 2 LE | `BDV0` | Design voltage, mV (stock pack: 10800) | ✔ |
+| 0xCA | 2 LE | `BDC0` | Design capacity, mAh (stock pack: 3888) | ✔ |
 | 0xCC | 2 LE | `BFC0` | Full charge capacity, mAh | ✔ |
 | 0xCE | 1 | `GAU0` | Charge, % | ✔ |
-| 0xCF | 1 | `CYC0` | Cycle count | D |
+| 0xCF | 1 | `CYC0` | Cycle count | ✔ |
 | 0xD0 | 2 LE, signed | `BPC0` | Current, mA | ✔ |
 | 0xD2 | 2 LE, signed | `BAC0` | Average current, mA | ✔ |
 | 0xD4 | 1 | `BTW0` | Battery discharge power, W (≈ V × I, truncated; 0 on AC) | ✔ |
 | 0xD5 | 1 | `BVL0` | Voltage, 0.1 V | ✔ |
 | 0xD7 | 1 | `BAT0` | Battery temperature, °C | ✔ |
+| 0xD8 | 2 LE | `BCG0` | Probably the charging current requested by the pack, mA (stock pack: 157 — matches the slow 90–230 mA charge) | ? |
 | 0xDA–0xDC | 1 each | `BCT0` `BCI0` `BCM0` | Charge-related, constantly changing | D |
 | 0xDE | 2 LE | `BSSB` | SBS BatteryStatus: bit 6 discharging, bit 7 initialized, bit 9 (0xDF bit 1) RemainingCapacity alarm | ✔ |
 | 0xE3–0xEA | 2 LE each | `BCV1`…`BCV4` | Cell voltages, mV — always 0 with the stock Sanyo PABAS0241231 pack (EC does not get them from this pack) | ✔ |
+| 0xF6 | 2 LE | `BACV` | Charging voltage, mV (stock pack: 12600 = 3 × 4.2 V) | ✔ |
+| 0xF8 | 1 | `BDN0` | Pack identification byte (stock pack: 0x44) | ~ |
 | 0xF0 | bit 1 | — | Set on AC plug-in (not in DSDT) | ~ |
 | 0xF0 | bit 6 | — | Set 1–2 s after AC plug-in, cleared on unplug (not in DSDT) | ~ |
 

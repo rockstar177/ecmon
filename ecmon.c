@@ -37,8 +37,8 @@ static const ec_field_t fields[] = {
     { 0xdf, 1, "Batt alarms (bit1 = low capacity)","" ,0,1},
     { 0xf0, 1, "Charge flag?",        "", 0 ,1},
     { 0xd5, 1, "Voltage battery 0.1V","", 0 ,0},
-    { 0xbf, 1, "Adapter plug-in",     "", 0 ,1},    
-    { 0xc0, 1, "Battery is empty",   "", 0 ,1},
+    { 0xbf, 1, "Adapter plug-in",     "", 0 ,1},
+    { 0xc0, 1, "Batt flags (b0 detected, b2 low, b4–6 vendor)","", 0 ,1},
     { 0xd4, 1, "Batt power",         "W", 0 ,0},
     { 0xd7, 1, "Battery temp",      "°C", 0 ,0},
     { 0xb9, 1, "Brightness level",    "", 0 ,0},
@@ -47,7 +47,7 @@ static const ec_field_t fields[] = {
     { 0xe5, 2, "Cell 2",        "mV", 0 ,0},
     { 0xe7, 2, "Cell 3",        "mV", 0 ,0},
     { 0xe9, 2, "Cell 4",        "mV", 0 ,0},
-
+    { 0xbe, 1, "Battety is connected?", "mV", 0 ,1},
     // 0xD4: battery discharge power, W (V*I), 0 on AC.
     };
 #define N_FIELDS (sizeof fields / sizeof fields[0])
@@ -108,6 +108,8 @@ int main()
                         printf("OS type: %d (not Win7+)\n", cur[fl->addr] & 7);
                     if(fl->addr==0x0C && ((cur[fl->addr] >> 3) & 1) == 1)
                         printf("0x0c\n");
+                    if(fl->addr == 0xbe && (cur[fl->addr] & 1) == 0)
+                        printf("Battery is not connected!\n");
                     if(fl->is_flags)
                     {
                         printf("%6.1f s  %s: ", t, fl->name);
