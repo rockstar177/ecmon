@@ -43,7 +43,7 @@ ACPI names are the field names Lenovo uses in the DSDT (`EmbeddedControl` region
 | 0x00 | — | `VCMD` | VPC command register | D |
 | 0x01 | — | `VDAT` | VPC data port: value of the last VPC read/write (brightness level, `camera_power`, `fan_mode`) | ✔ |
 | 0x02 | — | `VSTA` | VPC status register | D |
-| 0x0B | 0–7 | `HYMS` `HDME` `HGMF` `SWCS` `IPEN` `DCRC` `CREC` `SGCR` | Platform flags (graphics etc.); **not** mute | D |
+| 0x0B | 0–7 | `HYMS` `HDME` `HGMF` `SWCS` `IPEN` `DCRC` `CREC` `SGCR` | Platform/graphics flags; **not** mute. Becomes 0x05 (bits 0 and 2) for ~7 s after an HDMI monitor is plugged in or unplugged (VGA not tested), then 0 | ~ |
 | 0x0C | 3 | `CMEX` | Webcam present (1 with the camera installed) | ~ |
 | 0x0C | 4 | `CMON` | Webcam power (Fn+Esc) | ✔ |
 | 0x12–0x1B | — | `FUSL`…`DAVH` | Battery-related info, filled when a pack is inserted (0x18 `FMVL` = 0x10 with the stock pack — probably pack firmware, not EC) | ~ |
@@ -67,6 +67,7 @@ ACPI names are the field names Lenovo uses in the DSDT (`EmbeddedControl` region
 | 0xAE | 0–3 | `PCVL` | Performance limit, copied to `_PPC`: 00 on AC; on battery starts at 0F and, at low load, steps down to 00 every ~3.3 s; 01 at 90 °C (battery limit takes priority) | ✔ |
 | 0xAF | 0 | `TTHM` | Thermal throttling: set at 90 °C, cleared below ~88 °C | ✔ |
 | 0xB0 | — | `CTMP` | CPU temperature, °C | ✔ |
+| 0xB4 | — | `SKTC` | Idles at 0x23 (35); during the ~7 s HDMI hot-plug window it counts up to ~0x3A and snaps back — does not behave like a temperature | ? |
 | 0xB3 | — | `SKTB` | Board/skin temperature, °C (probably EMC1403); lags CPU by minutes | ✔ |
 
 Fan hysteresis: stops at ~41 °C, starts at 52–54 °C. Fan curve measured under `stress -c 8` on AC:
