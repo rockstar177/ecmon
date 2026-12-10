@@ -27,7 +27,7 @@ Other KB9012-based IdeaPads may use a similar but **not identical** layout.
 cmake -B build && cmake --build build
 sudo modprobe ec_sys          # read-only, write_support is not needed
 sudo ./build/ecmon
-sudo ./build/ecmon -q #— watch only the AC adapter bit at 50 Hz (for DC jack bounce tests).
+sudo ./build/ecmon -q # watch only the AC adapter bit at 50 Hz (for DC jack bounce tests).
 ```
 
 ecmon only reads `/sys/kernel/debug/ec/ec0/io`; it never writes to the EC.

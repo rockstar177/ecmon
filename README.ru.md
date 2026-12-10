@@ -27,7 +27,7 @@
 cmake -B build && cmake --build build
 sudo modprobe ec_sys          # только чтение, write_support не нужен
 sudo ./build/ecmon
-sudo ./build/ecmon -q #— наблюдение только за адаптером питания (дребезг).
+sudo ./build/ecmon -q # наблюдение только за адаптером питания (дребезг).
 ```
 
 Утилита только читает `/sys/kernel/debug/ec/ec0/io` и ничего не записывает в EC.
