@@ -111,8 +111,8 @@ holds 92–95 °C with the 90 °C throttle active.
 | 0xE3–0xEA | 2 LE each | `BCV1`…`BCV4` | Cell voltages, mV — always 0 with the stock Sanyo PABAS0241231 pack (EC does not get them from this pack) | ✔ |
 | 0xF6 | 2 LE | `BACV` | Charging voltage, mV (stock pack: 12600 = 3 × 4.2 V) | ✔ |
 | 0xF8 | 1 | `BDN0` | Pack identification byte (stock pack: 0x44) | ~ |
-| 0xF0 | bit 1 | — | Set on AC plug-in (not in DSDT) | ~ |
-| 0xF0 | bit 6 | — | Set 1–2 s after AC plug-in, cleared on unplug (not in DSDT) | ~ |
+| 0xF0 | bit 1 | — | Set on AC when the pack is full (seen at 100 %, never at 20–30 %) (not in DSDT) | ~ |
+| 0xF0 | bit 6 | — | Cleared for ~2 s after each AC plug-in, 1 otherwise (charger settling) (not in DSDT) | ~ |
 
 With a worn pack under ~5 A load, a weak cell group hits its limit and the gauge collapses
 in one step (observed: 94 % → 7 %, 2855 → 203 mAh at 3.13 V/cell), setting 0xC0 bit 2 and
