@@ -3,6 +3,7 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <string.h>
+#include <stdlib.h>
 #include <stdbool.h>
 #include <fcntl.h>
 void print_bin(uint8_t binary);
@@ -80,7 +81,7 @@ int main(int argc, char** argv)
     }
     struct timespec t0, now;
 
-    if(argc > 1 && strcmp(argv[1], "-q")==0)
+    if(argc > 1 && strcmp(argv[1], "-q")==0 && argc == 2)
     {
         int prev = -1;
         clock_gettime(CLOCK_MONOTONIC, &t0);
@@ -99,6 +100,39 @@ int main(int argc, char** argv)
                 printf(ps ? "connected\n": "disconnected\n");
                 fflush(stdout);
                 prev = ps;
+            }
+        }
+    }
+    if(argc > 2 && strcmp(argv[1], "-q")==0)
+    {
+        long addr = strtol(argv[2], NULL, 0);
+        if(addr < 0 || addr > 0xff)
+        {
+            printf("Address must be 0x00..0xFF\n");
+            return 1;
+        }
+        else
+        {
+            int prev = -1;
+            clock_gettime(CLOCK_MONOTONIC, &t0);
+            while (1)
+            {
+                usleep(1000);
+                clock_gettime(CLOCK_MONOTONIC, &now);
+                double t = (now.tv_sec - t0.tv_sec) + (now.tv_nsec - t0.tv_nsec) / 1e9;
+                int v = quick_poll(fileno(f),addr);
+                if(v == -1)
+                    return 1;
+                if(v != prev)
+                {
+                    printf("%6.1f: ", t);
+                    if(prev == -1)
+                        printf("start: %02X\n",v);
+                    else
+                        printf("%02X -> %02X\n",prev,v);
+                    fflush(stdout);
+                    prev = v;
+                }
             }
         }
     }

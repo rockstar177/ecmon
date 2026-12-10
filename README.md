@@ -26,11 +26,16 @@ Other KB9012-based IdeaPads may use a similar but **not identical** layout.
 ```sh
 cmake -B build && cmake --build build
 sudo modprobe ec_sys          # read-only, write_support is not needed
-sudo ./build/ecmon
-sudo ./build/ecmon -q # watch only the AC adapter bit at 50 Hz (for DC jack bounce tests).
+sudo ./build/ecmon            # full map, changes highlighted, 5 Hz
+sudo ./build/ecmon -q         # watch only the AC adapter bit at 50 Hz (for DC jack bounce tests)
+sudo ./build/ecmon -q 0x0c    # watch one byte, print every change (1 kHz)
 ```
 
 ecmon only reads `/sys/kernel/debug/ec/ec0/io`; it never writes to the EC.
+
+Every EC access costs 0.1–0.2 ms per byte on this EC, so a full 256-byte read takes about
+0.1 s of busy-waiting in the kernel. The `-q` modes read a single byte with `pread()` and
+stay at ~0.3 % CPU.
 
 ## EC RAM map (ACPI EC space, 0x00–0xFF)
 
@@ -41,15 +46,17 @@ ACPI names are the field names Lenovo uses in the DSDT (`EmbeddedControl` region
 
 | Offset | Bit | ACPI name | Meaning | Status |
 |---|---|---|---|---|
-| 0x00 | — | `VCMD` | VPC command register | D |
-| 0x01 | — | `VDAT` | VPC data port: value of the last VPC read/write (brightness level, `camera_power`, `fan_mode`) | ✔ |
+| 0x00 | — | `VCMD` | VPC command register: the host writes a command code, the EC clears it to 0 when done (< 1 ms) — see [VPC interface](#vpc-interface) | ✔ |
+| 0x01 | — | `VDAT` | VPC data port: argument of a write command / result of a read command | ✔ |
 | 0x02 | — | `VSTA` | VPC status register | D |
-| 0x0B | 0–7 | `HYMS` `HDME` `HGMF` `SWCS` `IPEN` `DCRC` `CREC` `SGCR` | Platform/graphics flags; **not** mute. Becomes 0x05 (bits 0 and 2) for ~7 s after an HDMI monitor is plugged in or unplugged (VGA not tested), then 0 | ~ |
+| 0x0B | 0–7 | `HYMS` `HDME` `HGMF` `SWCS` `IPEN` `DCRC` `CREC` `SGCR` | Platform/graphics flags; **not** mute. Becomes 0x05 (bits 0 and 2) for ~7 s after an HDMI monitor is plugged in or unplugged (VGA not tested) and for 5.5–7 s after resume from S3, then 0 | ~ |
 | 0x0C | 3 | `CMEX` | Webcam present (1 with the camera installed) | ~ |
-| 0x0C | 4 | `CMON` | Webcam power (Fn+Esc) | ✔ |
+| 0x0C | 4 | `CMON` | Webcam power, toggled by the EC on Fn+Esc: 1 on (0x0C = 0x38), 0 off (0x28). When off, the camera (USB 04f2:b2e2) really drops off the bus and re-enumerates with a new device number when switched on | ✔ |
+| 0x0C | 5 | — | Became 1 after the first resume from S3 and stayed set | ? |
 | 0x12–0x1B | — | `FUSL`…`DAVH` | Battery-related info, filled when a pack is inserted (0x18 `FMVL` = 0x10 with the stock pack — probably pack firmware, not EC) | ~ |
-| 0xA3 | 0–2 | `OSTY` | OS type written by BIOS: 0 XP, 1 Vista/unknown, 2 Linux (`_OSI("Linux")`), 3 Windows 7 — Linux gets 3 by default | ✔ |
+| 0xA3 | 0–2 | `OSTY` | OS type written by BIOS: 0 XP, 1 Vista/unknown, 2 Linux (`_OSI("Linux")`), 3 Windows 7 — Linux gets 3 by default, `acpi_osi=Linux` on the kernel command line gives 2 (0xA3 = 0x82 on AC) | ✔ |
 | 0xA3 | 7 | `ADPT` | AC adapter present | ✔ |
+| 0xA4 | 5 | — | Became 1 after the first resume from S3 (0xA4: C0 → E0) and stayed set | ? |
 | 0xA5 | 1 | `AOAC` | Power event pulse | ✔ |
 | 0xB8 | 1 | `LIDF` | Lid closed | ✔ |
 | 0xB9 | — | `BRTS` | Brightness level, 0…15 (ACPI-controlled; EC's own limit is 10) | ✔ |
@@ -67,8 +74,8 @@ ACPI names are the field names Lenovo uses in the DSDT (`EmbeddedControl` region
 | 0xAB | 3 | `INIT` | 0 while a dust-cleaning fan cycle runs, 1 otherwise | ✔ |
 | 0xAE | 0–3 | `PCVL` | Performance limit, copied to `_PPC`: 00 on AC; on battery starts at 0F and, at low load, steps down to 00 every ~3.3 s; 01 at 90 °C (battery limit takes priority) | ✔ |
 | 0xAF | 0 | `TTHM` | Thermal throttling: set at 90 °C, cleared below ~88 °C | ✔ |
-| 0xB0 | — | `CTMP` | CPU temperature, °C | ✔ |
-| 0xB4 | — | `SKTC` | Idles at 0x23 (35); during the ~7 s HDMI hot-plug window it counts up to ~0x3A and snaps back — does not behave like a temperature | ? |
+| 0xB0 | — | `CTMP` | CPU temperature, °C; reads 0 for the first 5–7 s after resume from S3 | ✔ |
+| 0xB4 | — | `SKTC` | Idles at 0x23 (35); during the 0x0B = 0x05 window (HDMI hot-plug, resume from S3) it counts up to ~0x3C and snaps back to 0x23 exactly when 0x0B returns to 0 — does not behave like a temperature | ? |
 | 0xB3 | — | `SKTB` | Board/skin temperature, °C (probably EMC1403); lags CPU by minutes | ✔ |
 
 Fan hysteresis: stops at ~41 °C, starts at 52–54 °C. Fan curve measured under `stress -c 8` on AC:
@@ -81,6 +88,9 @@ Fan hysteresis: stops at ~41 °C, starts at 52–54 °C. Fan curve measured unde
 1, 2 or 4 starts the same ~2-minute dust-cleaning cycle (fan pulses 47 → 18 → 6 → 47 every
 ~11 s regardless of temperature), after which the EC returns to the automatic curve. No mode
 raises the automatic maximum.
+
+After resume from S3 the fan value can be stale or out of range (seen: 82, above the
+physical maximum) until the next change.
 
 With the i7-2670QM (45 W) the stock cooler saturates: the fan sits at maximum and the CPU
 holds 92–95 °C with the 90 °C throttle active.
@@ -140,13 +150,13 @@ The firmware's key event type is 2 = press, 1 = release, 0 = Fn released; action
 |---|---|---|---|
 | 0xB6 / 0xB7 | Fn+↑ / Fn+↓ | Brightness ±1 (0xB9); `KEY_BRIGHTNESSUP/DOWN` via ACPI Video Bus | ✔ |
 | 0xB8 / 0xB9 | Fn+← / Fn+→ | Scancode Volume Down / Up (E0 21 / E0 32), make+break sent together, EC auto-repeat | ✔ |
-| 0xBA | Fn+Esc | Webcam: GPIO + 0x0C bit 4, VPC bit 7 (`KEY_CAMERA`) | ✔ |
+| 0xBA | Fn+Esc | Webcam power: the EC switches it itself (0x0C bit 4, camera leaves the USB bus), then reports `_Q44`, VPC bit 7 (`KEY_CAMERA`) | ✔ |
 | 0xBB | Fn+F1 | Scancode Sleep (E0 3F) | ✔ |
-| 0xBC | Fn+F2 | Panel backlight on/off, VPC bit 2 (no input event) | ✔ |
-| 0xBD | Fn+F3 | OS type 3: emulates Win+P, **Win is held until Fn is released**; otherwise VPC bit 6 (`KEY_SWITCHVIDEOMODE`) — booting with `acpi_osi=Linux` should give OS type 2 (untested) | ✔ |
+| 0xBC | Fn+F2 | Panel backlight on/off, switched by the EC itself; reports `_Q44`, VPC bit 2, which `ideapad-laptop` ignores here (no `0x18` read, no input event) | ✔ |
+| 0xBD | Fn+F3 | OS type 3: emulates Win+P, **Win is held until Fn is released**. OS type 2 (`acpi_osi=Linux`): `_Q1C`, VPC bit 6 → `KEY_SWITCHVIDEOMODE` (scan 06) on "Ideapad extra buttons", press and release together, nothing held | ✔ |
 | 0xBE | Fn+F4 | VPC bit 11 → `KEY_F16` | ✔ |
 | 0xBF | Fn+F5 | Toggles wireless; VPC bit 13 → `KEY_RFKILL` | ✔ |
-| 0xC0 | Fn+F6 | Touchpad off/on: GPIO + scancodes E0 07 / E0 0F (atkbd `d8`/`d9`, unmapped in Linux), VPC bit 5 | ✔ |
+| 0xC0 | Fn+F6 | Touchpad off/on: GPIO + scancodes E0 07 / E0 0F (atkbd `d8`/`d9`, unmapped in Linux), `_Q44`, VPC bit 5; state readable with VPC command `0x1B` | ✔ |
 | 0xC1 | Fn+F7 | Sets an internal flag on release; no icon on the key (checked), no input or ACPI event — unused on G580 | ✔ |
 | 0x77 | Fn+F8 | Mapped to code 0x77; no icon on the key (checked), no event observed — unused on G580 | ✔ |
 | — | Fn+F9…F12 | Play/Pause, Stop, Previous, Next (Fn layer of the keyboard matrix, not hotkey handlers) | ✔ |
@@ -156,6 +166,42 @@ Because Fn+F3 holds Win while Fn is down, any key pressed in that window reaches
 desktop with Super (e.g. Super+Volume), and Cinnamon's Super+P display menu grabs the
 keyboard until Esc.
 
+## VPC interface
+
+`ideapad-laptop` talks to the EC through two bytes of EC RAM, using ACPI methods
+`VPCR`/`VPCW` of device `VPC2004`. Sequences as captured on the wire (see Method):
+
+* **read:** write the command code to `VCMD` (0x00) → poll `VCMD` until it reads 0 → read
+  the result from `VDAT` (0x01);
+* **write:** write the value to `VDAT` first, then the command code to `VCMD` → poll
+  `VCMD` until 0.
+
+The EC finishes a command in under 1 ms, so `VCMD` is already 0 on the very first poll and
+can't be observed from user space by polling.
+
+| Code | Name in the driver | Seen on G580 |
+|---|---|---|
+| 0x10 | `R_VPC1` | Event mask, low byte (table below) |
+| 0x1A | `R_VPC2` | Event mask, high byte — always 0 in the tests |
+| 0x12 | `R_BL` | Always returns 0x0A — brightness is handled by ACPI video, not by the EC |
+| 0x1B | `R_TOUCHPAD` | Touchpad state, 0/1, flips on Fn+F6 |
+| 0x1D | `R_CAMERA` | Camera state (`camera_power`) |
+| 0x1E | `W_CAMERA` | Accepted and acknowledged, but **does nothing** on 5ECN31WW — the camera can only be switched with Fn+Esc |
+| 0x2B | `R_FAN` | `fan_mode` read, returns 0x05 |
+| 0x22 | `W_FAN` | `fan_mode` write, starts the dust-cleaning cycle |
+
+VPC1 bits observed for each key (one `_Qxx` event, then the driver reads `0x10` and `0x1A`):
+
+| Bit | Mask | Key | EC event | What happens |
+|---|---|---|---|---|
+| 2 | 0x04 | Fn+F2 | `_Q44` | Backlight toggled by the EC; driver does nothing |
+| 4 | 0x10 | Fn+↑ / Fn+↓ | `_Q11` / `_Q12` | Driver also reads `0x12` (always 0x0A) |
+| 5 | 0x20 | Fn+F6 | `_Q44` | Driver reads `0x1B` (touchpad state) |
+| 6 | 0x40 | Fn+F3 (OS type 2) | `_Q1C` | `KEY_SWITCHVIDEOMODE` |
+| 7 | 0x80 | Fn+Esc | `_Q44` | `KEY_CAMERA`; power already switched by the EC |
+
+Occasionally the EC raises SCI_EVT but the query returns 0x00 (empty queue); harmless.
+
 ## EC query events (`_Qxx`)
 
 From the vendor DSDT — what each SCI event from the EC does.
@@ -163,11 +209,11 @@ From the vendor DSDT — what each SCI event from the EC does.
 | Event | Action |
 |---|---|
 | `_Q11` / `_Q12` | Brightness down / up (notify the display, then `VPC2004`) |
-| `_Q1C` | Display switch |
+| `_Q1C` | Display switch — Fn+F3 with OS type 2, then VPC bit 6 |
 | `_Q1D` | `PCVL` changed → update `_PPC` |
 | `_Q25`, `_Q55` | Battery information changed |
 | `_Q37` / `_Q38` | AC adapter connected / disconnected |
-| `_Q44` | VPC event for `ideapad-laptop` |
+| `_Q44` | VPC event for `ideapad-laptop` — Fn+Esc, Fn+F2, Fn+F6 |
 | `_Q60`, `_Q65` | Wi-Fi / Bluetooth power (GPIO 34/55, `B_ON`/`B_OF`) |
 | `_Q67` / `_Q68` | Limit CPU to ~70 % of max P-state / restore |
 
@@ -175,6 +221,22 @@ From the vendor DSDT — what each SCI event from the EC does.
 
 * Registers: polling `ec_sys` while performing an action (plugging AC, closing the lid,
   pressing an Fn key, running a stress test) and watching what changes.
+* EC protocol: the kernel's EC driver can log every byte exchanged with the EC through
+  dynamic debug. This is how the VPC commands and `_Qxx` events above were captured:
+
+  ```sh
+  sudo sh -c "echo 'file ec.c +p' > /sys/kernel/debug/dynamic_debug/control"
+  sudo dmesg -C
+  sudo dmesg -w | grep --line-buffered EC_ | tee action.log   # one action per log
+  sudo sh -c "echo 'file ec.c -p' > /sys/kernel/debug/dynamic_debug/control"
+  ```
+
+  `EC_SC(W) = 0x80/0x81` are EC read/write commands (followed by address and data),
+  `0x84` is an event query (the next `EC_DATA(R)` is the `_Qxx` number). Don't run ecmon at
+  the same time — its own reads flood the log.
+* Suspend: `CLOCK_MONOTONIC` stops during S3, so in an ecmon log everything that changed
+  while asleep shows up at one timestamp. Flags that the EC sets on entry and clears on
+  exit are invisible from user space.
 * ACPI: field names and `_Qxx` events from the vendor DSDT (`acpidump`, `iasl -d`). The DSDT itself is not included.
 * EC firmware: disassembled in Ghidra (8051) for interoperability purposes. The ACPI EC RAM
   is mapped to XDATA `0xF400 + offset`. **No firmware image or decompiled code is included
