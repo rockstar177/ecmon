@@ -84,11 +84,11 @@ int main(int argc, char** argv)
     if(argc > 1 && strcmp(argv[1], "-q")==0 && argc == 2)
     {
         int prev = -1;
-        clock_gettime(CLOCK_MONOTONIC, &t0);
+        clock_gettime(CLOCK_BOOTTIME, &t0);
         while (1)
         {
             usleep(20000);
-            clock_gettime(CLOCK_MONOTONIC, &now);
+            clock_gettime(CLOCK_BOOTTIME, &now);
             double t = (now.tv_sec - t0.tv_sec) + (now.tv_nsec - t0.tv_nsec) / 1e9;
             int v = quick_poll(fileno(f),0xa3);
             if(v == -1)
@@ -114,11 +114,11 @@ int main(int argc, char** argv)
         else
         {
             int prev = -1;
-            clock_gettime(CLOCK_MONOTONIC, &t0);
+            clock_gettime(CLOCK_BOOTTIME, &t0);
             while (1)
             {
                 usleep(1000);
-                clock_gettime(CLOCK_MONOTONIC, &now);
+                clock_gettime(CLOCK_BOOTTIME, &now);
                 double t = (now.tv_sec - t0.tv_sec) + (now.tv_nsec - t0.tv_nsec) / 1e9;
                 int v = quick_poll(fileno(f),addr);
                 if(v == -1)
@@ -144,7 +144,7 @@ int main(int argc, char** argv)
         printf("Error reading of file");
         return 1;
     }
-    clock_gettime(CLOCK_MONOTONIC, &t0);
+    clock_gettime(CLOCK_BOOTTIME, &t0);
     while (1)
     {
         usleep(200000);
@@ -154,7 +154,7 @@ int main(int argc, char** argv)
         {
             if(cur[i] != prev[i])
             {
-                clock_gettime(CLOCK_MONOTONIC, &now);
+                clock_gettime(CLOCK_BOOTTIME, &now);
                 if(ignore[i])
                     continue;
                 double t = (now.tv_sec - t0.tv_sec) + (now.tv_nsec - t0.tv_nsec) / 1e9;

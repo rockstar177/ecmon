@@ -52,11 +52,11 @@ ACPI names are the field names Lenovo uses in the DSDT (`EmbeddedControl` region
 | 0x0B | 0–7 | `HYMS` `HDME` `HGMF` `SWCS` `IPEN` `DCRC` `CREC` `SGCR` | Platform/graphics flags; **not** mute. Becomes 0x05 (bits 0 and 2) for ~7 s after an HDMI monitor is plugged in or unplugged (VGA not tested) and for 5.5–7 s after resume from S3, then 0 | ~ |
 | 0x0C | 3 | `CMEX` | Webcam present (1 with the camera installed) | ~ |
 | 0x0C | 4 | `CMON` | Webcam power, toggled by the EC on Fn+Esc: 1 on (0x0C = 0x38), 0 off (0x28). When off, the camera (USB 04f2:b2e2) really drops off the bus and re-enumerates with a new device number when switched on | ✔ |
-| 0x0C | 5 | — | Became 1 after the first resume from S3 and stayed set | ? |
+| 0x0C | 5 | — | Normally 1 (after cold boot, warm reboot and S3); seen 0 once in one session until the first suspend, cause unknown | ? |
 | 0x12–0x1B | — | `FUSL`…`DAVH` | Battery-related info, filled when a pack is inserted (0x18 `FMVL` = 0x10 with the stock pack — probably pack firmware, not EC) | ~ |
-| 0xA3 | 0–2 | `OSTY` | OS type written by BIOS: 0 XP, 1 Vista/unknown, 2 Linux (`_OSI("Linux")`), 3 Windows 7 — Linux gets 3 by default, `acpi_osi=Linux` on the kernel command line gives 2 (0xA3 = 0x82 on AC) | ✔ |
+| 0xA3 | 0–2 | `OSTY` | OS type written by BIOS: 0 XP, 1 Vista/unknown, 2 Linux (`_OSI("Linux")`), 3 Windows 7 — Linux gets 3 by default, `acpi_osi=Linux` on the kernel command line gives 2 (0xA3 = 0x82 on AC); the value survives S3 (3 cycles checked) | ✔ |
 | 0xA3 | 7 | `ADPT` | AC adapter present | ✔ |
-| 0xA4 | 5 | — | Became 1 after the first resume from S3 (0xA4: C0 → E0) and stayed set | ? |
+| 0xA4 | 5 | — | Normally 1 (0xA4 = 0xE0); seen 0 (0xC0) once in the same session as 0x0C bit 5, cause unknown | ? |
 | 0xA5 | 1 | `AOAC` | Power event pulse | ✔ |
 | 0xB8 | 1 | `LIDF` | Lid closed | ✔ |
 | 0xB9 | — | `BRTS` | Brightness level, 0…15 (ACPI-controlled; EC's own limit is 10) | ✔ |
@@ -74,6 +74,7 @@ ACPI names are the field names Lenovo uses in the DSDT (`EmbeddedControl` region
 | 0xAB | 3 | `INIT` | 0 while a dust-cleaning fan cycle runs, 1 otherwise | ✔ |
 | 0xAE | 0–3 | `PCVL` | Performance limit, copied to `_PPC`: 00 on AC; on battery starts at 0F and, at low load, steps down to 00 every ~3.3 s; 01 at 90 °C (battery limit takes priority) | ✔ |
 | 0xAF | 0 | `TTHM` | Thermal throttling: set at 90 °C, cleared below ~88 °C | ✔ |
+| 0xAF | 4–7 | — | 0 after a cold boot, 0xF0 after a warm reboot, cleared again by the first resume from S3 | ? |
 | 0xB0 | — | `CTMP` | CPU temperature, °C; reads 0 for the first 5–7 s after resume from S3 | ✔ |
 | 0xB4 | — | `SKTC` | Idles at 0x23 (35); during the 0x0B = 0x05 window (HDMI hot-plug, resume from S3) it counts up to ~0x3C and snaps back to 0x23 exactly when 0x0B returns to 0 — does not behave like a temperature | ? |
 | 0xB3 | — | `SKTB` | Board/skin temperature, °C (probably EMC1403); lags CPU by minutes | ✔ |
@@ -234,9 +235,11 @@ From the vendor DSDT — what each SCI event from the EC does.
   `EC_SC(W) = 0x80/0x81` are EC read/write commands (followed by address and data),
   `0x84` is an event query (the next `EC_DATA(R)` is the `_Qxx` number). Don't run ecmon at
   the same time — its own reads flood the log.
-* Suspend: `CLOCK_MONOTONIC` stops during S3, so in an ecmon log everything that changed
-  while asleep shows up at one timestamp. Flags that the EC sets on entry and clears on
-  exit are invisible from user space.
+* Suspend: ecmon timestamps use `CLOCK_BOOTTIME`, so time spent in S3 shows up as a jump
+  in the log (`CLOCK_MONOTONIC` would stop). Flags that the EC sets on entry to S3 and
+  clears on exit are still invisible from user space.
+* Cold boot vs warm reboot vs S3: full dumps (`sudo xxd /sys/kernel/debug/ec/ec0/io > x.txt`)
+  compared with `diff`.
 * ACPI: field names and `_Qxx` events from the vendor DSDT (`acpidump`, `iasl -d`). The DSDT itself is not included.
 * EC firmware: disassembled in Ghidra (8051) for interoperability purposes. The ACPI EC RAM
   is mapped to XDATA `0xF400 + offset`. **No firmware image or decompiled code is included
