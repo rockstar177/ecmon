@@ -17,7 +17,7 @@ Fn-key handling, recovered from hardware behaviour and from analysis of the EC f
 | BIOS | Insyde 5ECN31WW (v2.01) |
 | EC | ENE KB9012QF (8051 core, 128 KiB internal flash) |
 | Battery | Smart Battery on a dedicated EC SMBus (address 0x0B) |
-| Card reader | Realtek RTS5129 (USB 0bda:0129, vendor class, `rtsx_usb`) — not bootable from BIOS |
+| Card reader | Realtek RTS5129 (USB 0bda:0129, vendor class, `rtsx_usb`) — not bootable from BIOS directly; PLoP Boot Manager 5 does not help either (it sees no USB disks on this chipset at all) |
 
 Other KB9012-based IdeaPads may use a similar but **not identical** layout.
 
@@ -44,7 +44,7 @@ ACPI names are the field names Lenovo uses in the DSDT (`EmbeddedControl` region
 | 0x01 | — | `VDAT` | VPC data port: value of the last VPC read/write (brightness level, `camera_power`, `fan_mode`) | ✔ |
 | 0x02 | — | `VSTA` | VPC status register | D |
 | 0x0B | 0–7 | `HYMS` `HDME` `HGMF` `SWCS` `IPEN` `DCRC` `CREC` `SGCR` | Platform flags (graphics etc.); **not** mute | D |
-| 0x0C | 3 | `CMEX` | Webcam present | D |
+| 0x0C | 3 | `CMEX` | Webcam present (1 with the camera installed) | ~ |
 | 0x0C | 4 | `CMON` | Webcam power (Fn+Esc) | ✔ |
 | 0x12–0x1B | — | `FUSL`…`DAVH` | Battery-related info, filled when a pack is inserted (0x18 `FMVL` = 0x10 with the stock pack — probably pack firmware, not EC) | ~ |
 | 0xA3 | 0–2 | `OSTY` | OS type written by BIOS: 0 XP, 1 Vista/unknown, 2 Linux (`_OSI("Linux")`), 3 Windows 7 — Linux gets 3 by default | ✔ |
@@ -54,8 +54,8 @@ ACPI names are the field names Lenovo uses in the DSDT (`EmbeddedControl` region
 | 0xB9 | — | `BRTS` | Brightness level, 0…15 (ACPI-controlled; EC's own limit is 10) | ✔ |
 | 0xBB | 0 | `WLAT` | Wi-Fi enabled | ✔ |
 | 0xBB | 1 | `BTAT` | Bluetooth enabled (`rfkill` ideapad_bluetooth; JBT1 not populated) | ✔ |
-| 0xBB | 2 / 3 | `WLEX` / `BTEX` | Wi-Fi / Bluetooth module present | D |
-| 0xBF | 0 | `BPU0` | Set on AC with a battery inserted; stays 0 on AC without a battery | ~ |
+| 0xBB | 2 / 3 | `WLEX` / `BTEX` | Mini-PCIe WLAN card present: both 1 with the card (0x1F), both 0 without it (0x13). `BTEX` follows the card, not a separate BT module (the slot can host a Wi-Fi+BT combo card) | ✔ |
+| 0xBF | 0 | `BPU0` | Battery present and not charging: 1 on battery or on AC with a full pack, 0 while charging or with no pack | ~ |
 | 0xBF | 4 | `BOS0` | Set when a battery is inserted | ✔ |
 
 ### Thermal and fan
@@ -64,7 +64,7 @@ ACPI names are the field names Lenovo uses in the DSDT (`EmbeddedControl` region
 |---|---|---|---|---|
 | 0x06 | — | `ERPM` | Fan speed, probably RPM/100; automatic curve tops out at 40–42, physical max 47–48 (holds last value or garbage while stopped) | ✔ |
 | 0xAB | 3 | `INIT` | 0 while a dust-cleaning fan cycle runs, 1 otherwise | ✔ |
-| 0xAE | 0–3 | `PCVL` | Performance limit, copied to `_PPC`: 00 on AC, 0C–0F on battery, 01 at 90 °C (battery limit takes priority) | ✔ |
+| 0xAE | 0–3 | `PCVL` | Performance limit, copied to `_PPC`: 00 on AC; on battery starts at 0F and, at low load, steps down to 00 every ~3.3 s; 01 at 90 °C (battery limit takes priority) | ✔ |
 | 0xAF | 0 | `TTHM` | Thermal throttling: set at 90 °C, cleared below ~88 °C | ✔ |
 | 0xB0 | — | `CTMP` | CPU temperature, °C | ✔ |
 | 0xB3 | — | `SKTB` | Board/skin temperature, °C (probably EMC1403); lags CPU by minutes | ✔ |
@@ -145,8 +145,8 @@ The firmware's key event type is 2 = press, 1 = release, 0 = Fn released; action
 | 0xBE | Fn+F4 | VPC bit 11 → `KEY_F16` | ✔ |
 | 0xBF | Fn+F5 | Toggles wireless; VPC bit 13 → `KEY_RFKILL` | ✔ |
 | 0xC0 | Fn+F6 | Touchpad off/on: GPIO + scancodes E0 07 / E0 0F (atkbd `d8`/`d9`, unmapped in Linux), VPC bit 5 | ✔ |
-| 0xC1 | Fn+F7 | Sets an internal flag on release; no icon on the key, no input or ACPI event — unused on G580 | ✔ |
-| 0x77 | Fn+F8 | Mapped to code 0x77; no icon, no event observed | ~ |
+| 0xC1 | Fn+F7 | Sets an internal flag on release; no icon on the key (checked), no input or ACPI event — unused on G580 | ✔ |
+| 0x77 | Fn+F8 | Mapped to code 0x77; no icon on the key (checked), no event observed — unused on G580 | ✔ |
 | — | Fn+F9…F12 | Play/Pause, Stop, Previous, Next (Fn layer of the keyboard matrix, not hotkey handlers) | ✔ |
 | — | Novo button | VPC → `KEY_PROG1` (scan 0x10) | ✔ |
 
