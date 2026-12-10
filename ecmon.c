@@ -4,7 +4,9 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdbool.h>
+#include <fcntl.h>
 void print_bin(uint8_t binary);
+int quick_poll(int fd, unsigned char addr);
 typedef struct {
     uint8_t     addr;    /* least significant byte of the field */
     uint8_t     len;     /* 1 or 2 byte(s) */
@@ -47,7 +49,7 @@ static const ec_field_t fields[] = {
     { 0xe5, 2, "Cell 2",        "mV", 0 ,0},
     { 0xe7, 2, "Cell 3",        "mV", 0 ,0},
     { 0xe9, 2, "Cell 4",        "mV", 0 ,0},
-    { 0xbe, 1, "Battety is connected?", "mV", 0 ,1},
+    { 0xbe, 1, "Battery is connected?", "", 0 ,0},
     // 0xD4: battery discharge power, W (V*I), 0 on AC.
     };
 #define N_FIELDS (sizeof fields / sizeof fields[0])
@@ -68,23 +70,46 @@ unsigned int field_value(const uint8_t *buf, const ec_field_t *f)
         return buf[f->addr] | (buf[f->addr+1] << 8);
     return buf[f->addr];
 }
-int main()
+int main(int argc, char** argv)
 {
-    uint8_t prev[256], cur[256];
-    static const uint8_t ignore[256] = { [0xDA] = 1, [0xDB] = 1, [0xDC] = 1, [0xF1] = 1,[0xD6] = 1};
     FILE * f = fopen("/sys/kernel/debug/ec/ec0/io","r");
     if(!f)
     {
         printf("Try first <sudo modprobe ec_sys>, and after execute this program.\n");
         return 1;
     }
+    struct timespec t0, now;
+
+    if(argc > 1 && strcmp(argv[1], "-q")==0)
+    {
+        int prev = -1;
+        clock_gettime(CLOCK_MONOTONIC, &t0);
+        while (1)
+        {
+            usleep(20000);
+            clock_gettime(CLOCK_MONOTONIC, &now);
+            double t = (now.tv_sec - t0.tv_sec) + (now.tv_nsec - t0.tv_nsec) / 1e9;
+            int v = quick_poll(fileno(f),0xa3);
+            if(v == -1)
+                return 1;
+            int ps = (v >> 7) & 1;
+            if(ps != prev)
+            {
+                printf("%6.1f: ",t);
+                printf(ps ? "connected\n": "disconnected\n");
+                fflush(stdout);
+                prev = ps;
+            }
+        }
+    }
+    uint8_t prev[256], cur[256];
+    static const uint8_t ignore[256] = { [0xDA] = 1, [0xDB] = 1, [0xDC] = 1, [0xF1] = 1,[0xD6] = 1};
     setvbuf(f, NULL, _IONBF, 0);
     if(fread(prev,1, 256, f) != 256)
     {
         printf("Error reading of file");
         return 1;
     }
-    struct timespec t0, now;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     while (1)
     {
@@ -102,10 +127,6 @@ int main()
                 const ec_field_t * fl = field_find(i);
                 if(fl)
                 {
-                    if(fl->addr==0xa3 && ((cur[fl->addr] >> 7) & 1) == 1)
-                        printf("%6.1f: \t ***PS is connected***\n",t);
-                    if(fl->addr==0xa3 && ((cur[fl->addr] >> 7) & 1) == 0)
-                        printf("%6.1f: \t ***PS is disconnected***\n",t);
                     if (fl->addr == 0xa3 && (cur[fl->addr] & 7) != 3)
                         printf("OS type: %d (not Win7+)\n", cur[fl->addr] & 7);
                     if(fl->addr==0x0C && ((cur[fl->addr] >> 3) & 1) == 1)
@@ -147,4 +168,15 @@ void print_bin(uint8_t binary)
 {
     for(int i = 7; i >= 0; i--)
         putchar('0' + ((binary >> i) & 1));
+}
+int quick_poll(int fd, unsigned char addr)
+{
+    unsigned char buf = 0;
+    ssize_t r = pread(fd,&buf,1,addr);
+    if(r != 1)
+    {
+        printf("Error of reading.\n");
+        return -1;
+    };
+    return buf;
 }
