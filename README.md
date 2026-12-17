@@ -96,6 +96,31 @@ physical maximum) until the next change.
 With the i7-2670QM (45 W) the stock cooler saturates: the fan sits at maximum and the CPU
 holds 92–95 °C with the 90 °C throttle active.
 
+### SMBus host interface (to the Smart Battery)
+
+The EC reaches the Smart Battery (SMBus address 0x0B) through a standard ACPI
+"SMBus controller in EC" block (DSDT region `ERAM`). The host writes the slave
+address to `SMAD`, the command to `SMCM` and the protocol to `SMPR`; the EC runs
+the transaction and returns the result in `SMD0`. Reading these registers needs
+no battery driver; *driving* a transaction needs EC writes (`ec_sys
+write_support=1`) and care — the EC and the kernel SBS driver share the one bus,
+so don't poke it while `sbs`/`sbshc` is bound to the pack.
+
+| Offset | Size | ACPI name | Meaning | Status |
+|---|---|---|---|---|
+| 0x60 | 1 | `SMPR` | SMBus protocol / transaction type | D |
+| 0x61 | 1 | `SMST` | SMBus status (0 = done, else error) | D |
+| 0x62 | 1 | `SMAD` | slave address (battery = 0x0B) | D |
+| 0x63 | 1 | `SMCM` | SMBus command / register code | D |
+| 0x64 | 32 | `SMD0` | data block (word or block result) | D |
+| 0x84 | 1 | `BCNT` | block byte count | D |
+| 0x85 | 3 | `SMAA` | SMBus alarm address | D |
+
+This is the path to data the mirror does not carry: the stock pack reports 0 for
+`BCV1…BCV4`, but the pack's own gauge still holds the per-cell voltages and
+`ManufacturerAccess` registers, readable here by command code — useful when
+re-celling a pack.
+
 ### Battery (mirror of SBS registers)
 
 | Offset | Size | ACPI name | Meaning | Status |
@@ -121,7 +146,7 @@ holds 92–95 °C with the 90 °C throttle active.
 | 0xD8 | 2 LE | `BCG0` | Probably the charging current requested by the pack, mA (stock pack: 157 — matches the slow 90–230 mA charge) | ? |
 | 0xDA–0xDC | 1 each | `BCT0` `BCI0` `BCM0` | Charge-related, constantly changing | D |
 | 0xDE | 2 LE | `BSSB` | SBS BatteryStatus: bit 6 discharging, bit 7 initialized, bit 9 (0xDF bit 1) RemainingCapacity alarm | ✔ |
-| 0xE3–0xEA | 2 LE each | `BCV1`…`BCV4` | Cell voltages, mV — always 0 with the stock Sanyo PABAS0241231 pack (EC does not get them from this pack) | ✔ |
+| 0xE3–0xEA | 2 LE each | `BCV1`…`BCV4` | Cell voltages, mV — always 0 with the stock Sanyo PABAS0241231 pack (EC does not get them from this pack); the real per-cell voltages live in the pack gauge's `ManufacturerData` 0x23 — see [Pack gauge, read directly](#pack-gauge-read-directly) | ✔ |
 | 0xF6 | 2 LE | `BACV` | Charging voltage, mV (stock pack: 12600 = 3 × 4.2 V) | ✔ |
 | 0xF8 | 1 | `BDN0` | Pack identification byte (stock pack: 0x44) | ~ |
 | 0xF0 | bit 1 | — | Set on AC when the pack is full (seen at 100 %, never at 20–30 %) (not in DSDT) | ~ |
@@ -136,6 +161,51 @@ On AC plug-in the EC re-reads the pack: for 0.2–0.5 s 0xD5 reads 255, 0xD7 rea
 
 Constantly changing housekeeping registers (filtered in ecmon):
 0xD6, 0xDA/0xDB (counter pair), 0xDC, 0xF1.
+
+## Pack gauge, read directly
+
+The EC mirror above never carries the per-cell voltages (`BCV1…BCV4` read 0) and exposes
+nothing about the gauge itself. The pack's own Smart Battery gauge holds both. These were
+read off the pack's SMBus on the bench with an STM32F405 running
+[serprog-f405](https://github.com/rockstar177/serprog-f405) wired to the battery connector
+contacts — without the laptop or the EC in the loop. The same registers can also be reached
+by driving the EC's SMBus controller (above), but reading the pack directly keeps the kernel
+SBS driver off the bus.
+
+Gauge-reported identity of the stock pack:
+
+| SBS reg | Field | Value |
+|---|---|---|
+| 0x20 | ManufacturerName | `SANYO` |
+| 0x21 | DeviceName | `L11S6Y01` |
+| 0x22 | DeviceChemistry | `LION` |
+| 0x1B | ManufactureDate | 2012-04-03 (this unit) |
+| 0x1C | SerialNumber | 1990 (this unit) |
+| 0x1A | SpecificationInfo | `0x0031` → SBS 1.1 with PEC, revision 1 |
+| 0x15 / 0xF6 | ChargingVoltage | 12600 mV = 3 × 4.2 V |
+
+So the pack is **3S** (three series cell groups; "6-cell" = 3S2P), not 4S — the mirror's
+fourth slot (`BCV4`) is unused.
+
+**The per-cell voltages live in `ManufacturerData` (0x23), not at the bq20z8x cell
+registers 0x3C–0x3F** (those NACK on this gauge). The 0x23 block is returned as a count byte
+followed by N data bytes; the three cell-group voltages are little-endian words at byte
+offsets 6, 8 and 10:
+
+| 0x23 byte offset | Field |
+|---|---|
+| 6 | cell group 1, mV |
+| 8 | cell group 2, mV |
+| 10 | cell group 3, mV |
+
+On the worn stock sample (3888 mAh design, 3035 mAh full charge → 78 % health, 1400 cycles)
+the three groups read 3617 / 3616 / 3615 mV — balanced within 2 mV and summing to the pack
+voltage at 0x09. `MaxError` (0x0C) read 0 % and `BatteryStatus` (0x16) `0x00C0` (initialized,
+discharging, no error).
+
+The exact gauge IC part number is still open: `SANYO` names the pack assembler, and pinning
+the controller needs its `ManufacturerAccess` device type (write `0x0001` to 0x00, then read
+it back) — an SMBus write, out of scope for the read-only paths here.
 
 ## Fn keys
 

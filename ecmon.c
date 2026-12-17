@@ -163,8 +163,8 @@ int main(int argc, char** argv)
                 {
                     if (fl->addr == 0xa3 && (cur[fl->addr] & 7) != 3)
                         printf("OS type: %d (not Win7+)\n", cur[fl->addr] & 7);
-                    if(fl->addr==0x0C && ((cur[fl->addr] >> 3) & 1) == 1)
-                        printf("0x0c\n");
+                    /*if(fl->addr==0x0C && ((cur[fl->addr] >> 3) & 1) == 1)
+                        printf("0x0c\n");*/
                     if(fl->addr == 0xbe && (cur[fl->addr] & 1) == 0)
                         printf("Battery is not connected!\n");
                     if(fl->is_flags)
