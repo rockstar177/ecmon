@@ -30,7 +30,7 @@ static const ec_field_t fields[] = {
     { 0xaf, 1, "Thermal flags",       "", 0 ,1},
     { 0x0c, 1, "Camera",              "", 0 ,1},
     { 0x01, 1, "VPC Data",            "", 0 ,0},
-    { 0xa3, 1, "Power 7 bit",         "", 0 ,1},
+    { 0xa3, 1, "AC adapter (bit7) + OS type","", 0 ,1},
     { 0xa5, 1, "Power event",         "", 0 ,1},
     { 0xb8, 1, "Lid closed (bit 1)",  "", 0 ,1},
     { 0xc1, 1, "Batt state (02 charge / 01 discharge/ 00 - not data)", "", 0 ,0},
@@ -45,12 +45,13 @@ static const ec_field_t fields[] = {
     { 0xd4, 1, "Batt power",         "W", 0 ,0},
     { 0xd7, 1, "Battery temp",      "°C", 0 ,0},
     { 0xb9, 1, "Brightness level",    "", 0 ,0},
-    { 0x0b, 1, "Unknown 0x0b",        "", 0 ,1},
+    { 0x0b, 1, "dGPU power state",    "", 0 ,1},
     { 0xe3, 2, "Cell 1",            "mV", 0 ,0},
     { 0xe5, 2, "Cell 2",            "mV", 0 ,0},
     { 0xe7, 2, "Cell 3",            "mV", 0 ,0},
     { 0xe9, 2, "Cell 4",            "mV", 0 ,0},
-    { 0xbe, 1, "Battery is connected?", "", 0 ,0},
+    { 0xbe, 1, "Battery is connected?", "", 0 ,1},
+    { 0xb4, 1, "0xB4 (tracks 0x0B window)","",0 ,0},
     { 0xa4, 1, "Unknown 0xA4 (bit 5 <-> 0x0C.5)", "", 0 ,1},
     // 0xD4: battery discharge power, W (V*I), 0 on AC.
     };
@@ -165,10 +166,6 @@ int main(int argc, char** argv)
                 {
                     if (fl->addr == 0xa3 && (cur[fl->addr] & 7) != 3)
                         printf("OS type: %d (not Win7+)\n", cur[fl->addr] & 7);
-                    if(fl->addr==0x0C && ((cur[fl->addr] >> 3) & 1) == 1)
-                        printf("Camera is found");
-                    if(fl->addr==0x0C && ((cur[fl->addr] >> 3) & 1) == 0)
-                        printf("Camera is not found");
                     if(fl->addr == 0xbe && (cur[fl->addr] & 1) == 0)
                         printf("Battery is not connected!\n");
                     if (fl->addr == 0x0b)
