@@ -37,7 +37,7 @@ static const ec_field_t fields[] = {
     { 0xce, 1, "Batt %",              "%", 0 ,0},
     { 0xd2, 2, "Batt avg current",   "mA", 1 ,0},
     { 0xde, 1, "Batt status",         "", 0 ,1},
-    { 0xdf, 1, "Batt alarms (bit1 = low capacity)","" ,0,1},
+    { 0xdf, 1, "Batt alarms (bit 1 = low capacity)","" ,0,1},
     { 0xf0, 1, "Charge flag?",        "", 0 ,1},
     { 0xd5, 1, "Voltage battery 0.1V","", 0 ,0},
     { 0xbf, 1, "Adapter plug-in",     "", 0 ,1},
@@ -45,12 +45,13 @@ static const ec_field_t fields[] = {
     { 0xd4, 1, "Batt power",         "W", 0 ,0},
     { 0xd7, 1, "Battery temp",      "°C", 0 ,0},
     { 0xb9, 1, "Brightness level",    "", 0 ,0},
-    { 0x0b, 1, "Unknown 0x0b",        "", 0 ,0},
-    { 0xe3, 2, "Cell 1",        "mV", 0 ,0},
-    { 0xe5, 2, "Cell 2",        "mV", 0 ,0},
-    { 0xe7, 2, "Cell 3",        "mV", 0 ,0},
-    { 0xe9, 2, "Cell 4",        "mV", 0 ,0},
+    { 0x0b, 1, "Unknown 0x0b",        "", 0 ,1},
+    { 0xe3, 2, "Cell 1",            "mV", 0 ,0},
+    { 0xe5, 2, "Cell 2",            "mV", 0 ,0},
+    { 0xe7, 2, "Cell 3",            "mV", 0 ,0},
+    { 0xe9, 2, "Cell 4",            "mV", 0 ,0},
     { 0xbe, 1, "Battery is connected?", "", 0 ,0},
+    { 0xa4, 1, "Unknown 0xA4 (bit 5 <-> 0x0C.5)", "", 0 ,1},
     // 0xD4: battery discharge power, W (V*I), 0 on AC.
     };
 #define N_FIELDS (sizeof fields / sizeof fields[0])
@@ -138,6 +139,7 @@ int main(int argc, char** argv)
     }
     uint8_t prev[256], cur[256];
     static const uint8_t ignore[256] = { [0xDA] = 1, [0xDB] = 1, [0xDC] = 1, [0xF1] = 1,[0xD6] = 1};
+    static const char *b0b[8] = {"HYMS","HDME","HGMF","SWCS","IPEN","DCRC","CREC","SGCR"};
     setvbuf(f, NULL, _IONBF, 0);
     if(fread(prev,1, 256, f) != 256)
     {
@@ -163,10 +165,20 @@ int main(int argc, char** argv)
                 {
                     if (fl->addr == 0xa3 && (cur[fl->addr] & 7) != 3)
                         printf("OS type: %d (not Win7+)\n", cur[fl->addr] & 7);
-                    /*if(fl->addr==0x0C && ((cur[fl->addr] >> 3) & 1) == 1)
-                        printf("0x0c\n");*/
+                    if(fl->addr==0x0C && ((cur[fl->addr] >> 3) & 1) == 1)
+                        printf("Camera is found");
+                    if(fl->addr==0x0C && ((cur[fl->addr] >> 3) & 1) == 0)
+                        printf("Camera is not found");
                     if(fl->addr == 0xbe && (cur[fl->addr] & 1) == 0)
                         printf("Battery is not connected!\n");
+                    if (fl->addr == 0x0b)
+                    {
+                        for (int b = 0; b < 8; ++b)
+                        {
+                            if ((cur[0x0b] >> b) & 1)
+                                printf("%s (bit %d)\n", b0b[b], b);
+                        }
+                    }
                     if(fl->is_flags)
                     {
                         printf("%6.1f s  %s: ", t, fl->name);

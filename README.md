@@ -49,8 +49,8 @@ ACPI names are the field names Lenovo uses in the DSDT (`EmbeddedControl` region
 | 0x00 | — | `VCMD` | VPC command register: the host writes a command code, the EC clears it to 0 when done (< 1 ms) — see [VPC interface](#vpc-interface) | ✔ |
 | 0x01 | — | `VDAT` | VPC data port: argument of a write command / result of a read command | ✔ |
 | 0x02 | — | `VSTA` | VPC status register | D |
-| 0x0B | 0–7 | `HYMS` `HDME` `HGMF` `SWCS` `IPEN` `DCRC` `CREC` `SGCR` | Platform/graphics flags; **not** mute. Becomes 0x05 (bits 0 and 2) for ~7 s after an HDMI monitor is plugged in or unplugged (VGA not tested) and for 5.5–7 s after resume from S3, then 0 | ~ |
-| 0x0C | 3 | `CMEX` | Webcam present (1 with the camera installed) | ~ |
+| 0x0B | 0–7 | `HYMS` `HDME` `HGMF` `SWCS` `IPEN` `DCRC` `CREC` `SGCR` | Switchable-graphics mux state, depends on the BIOS graphics mode. **Switchable** (dGPU present): idles at 0x00, becomes 0x05 (bit 0 HYMS + bit 2 HGMF) for ~6–11 s on external-monitor (HDMI or VGA) connect/disconnect and ~5.5–7 s after S3 resume, then 0; edge order HGMF→HYMS. **UMA** (no dGPU in lspci): pinned at 0x05, does not react to display events. Bits 0,2,3,4 are read by per-bit consumers in the firmware (masks 1/4/8/0x10 → HYMS/HGMF/SWCS/IPEN) | ✔ |
+| 0x0C | 3 | `CMEX` | Webcam present (1 with the camera installed; the 0 / no-camera case is untested — bezel not opened) | ~ |
 | 0x0C | 4 | `CMON` | Webcam power, toggled by the EC on Fn+Esc: 1 on (0x0C = 0x38), 0 off (0x28). When off, the camera (USB 04f2:b2e2) really drops off the bus and re-enumerates with a new device number when switched on | ✔ |
 | 0x0C | 5 | — | Normally 1 (after cold boot, warm reboot and S3); seen 0 once in one session until the first suspend, cause unknown | ? |
 | 0x12–0x1B | — | `FUSL`…`DAVH` | Battery-related info, filled when a pack is inserted (0x18 `FMVL` = 0x10 with the stock pack — probably pack firmware, not EC) | ~ |
