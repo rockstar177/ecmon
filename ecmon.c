@@ -94,7 +94,10 @@ int main(int argc, char** argv)
             double t = (now.tv_sec - t0.tv_sec) + (now.tv_nsec - t0.tv_nsec) / 1e9;
             int v = quick_poll(fileno(f),0xa3);
             if(v == -1)
+            {
+                fclose(f);
                 return 1;
+            }
             int ps = (v >> 7) & 1;
             if(ps != prev)
             {
@@ -111,6 +114,7 @@ int main(int argc, char** argv)
         if(addr < 0 || addr > 0xff)
         {
             printf("Address must be 0x00..0xFF\n");
+            fclose(f);
             return 1;
         }
         else
@@ -124,7 +128,10 @@ int main(int argc, char** argv)
                 double t = (now.tv_sec - t0.tv_sec) + (now.tv_nsec - t0.tv_nsec) / 1e9;
                 int v = quick_poll(fileno(f),addr);
                 if(v == -1)
+                {
+                    fclose(f);
                     return 1;
+                }
                 if(v != prev)
                 {
                     printf("%6.1f: ", t);
@@ -144,15 +151,18 @@ int main(int argc, char** argv)
     setvbuf(f, NULL, _IONBF, 0);
     if(fread(prev,1, 256, f) != 256)
     {
-        printf("Error reading of file");
+        printf("Error reading of file\n");
+        fclose(f);
         return 1;
     }
     clock_gettime(CLOCK_BOOTTIME, &t0);
     while (1)
     {
         usleep(200000);
-        rewind(f);
-        if (fread(cur, 1, 256, f) != 256) continue;
+        if (fseek(f, 0, SEEK_SET) != 0)
+            break;
+        if (fread(cur, 1, 256, f) != 256)
+            continue;
         for(unsigned int i = 0; i < 256; i++)
         {
             if(cur[i] != prev[i])
@@ -202,7 +212,7 @@ int main(int argc, char** argv)
                 fflush(stdout);
             }
         }
-        memcpy(prev,cur, 256);
+        memcpy(prev, cur, 256);
     }
     fclose(f);
     return 0;

@@ -1,1 +1,10 @@
-Checks: '-clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling'
+Checks: >
+  clang-analyzer-*,
+  bugprone-*,
+  cert-*,
+  portability-*,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  -cert-err33-c,
+  -bugprone-narrowing-conversions,
+  -clang-analyzer-optin.performance.Padding
+WarningsAsErrors: ''
